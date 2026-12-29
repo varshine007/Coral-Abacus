@@ -1,7 +1,7 @@
 (() => {
   const canvas = document.querySelector("#game");
   const context = canvas.getContext("2d");
-  const pearlCount = document.querySelector("#pearl-count");
+  const puzzleProgress = document.querySelector("#puzzle-progress");
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
   const interactionPrompt = document.querySelector("#interaction-prompt");
@@ -26,11 +26,10 @@
     {
       title: "Sunlit shallows",
       spawn: [68, 450],
-      pearls: [[108, 432], [575, 202], [744, 207]],
       platforms: [
-        { x: 120, y: 394, width: 220 },
-        { x: 350, y: 324, width: 240 },
-        { x: 620, y: 254, width: 194 },
+        { x: 120, y: 394, width: 300 },
+        { x: 350, y: 324, width: 310 },
+        { x: 620, y: 254, width: 230 },
         { x: 800, y: 390, width: 136 },
       ],
       ladders: [
@@ -48,11 +47,10 @@
     {
       title: "Twilight garden",
       spawn: [56, 450],
-      pearls: [[176, 385], [500, 285], [826, 335]],
       platforms: [
-        { x: 120, y: 420, width: 190 },
-        { x: 340, y: 350, width: 200 },
-        { x: 580, y: 280, width: 185 },
+        { x: 120, y: 420, width: 260 },
+        { x: 340, y: 350, width: 280 },
+        { x: 580, y: 280, width: 255 },
         { x: 780, y: 400, width: 155 },
       ],
       ladders: [
@@ -84,11 +82,10 @@
     {
       title: "Moonlit cove",
       spawn: [56, 450],
-      pearls: [[165, 385], [490, 245], [820, 335]],
       platforms: [
         { x: 110, y: 420, width: 200 },
         { x: 225, y: 345, width: 135 },
-        { x: 365, y: 350, width: 205 },
+        { x: 365, y: 350, width: 340 },
         { x: 520, y: 270, width: 135 },
         { x: 635, y: 290, width: 185 },
         { x: 790, y: 390, width: 145 },
@@ -120,19 +117,18 @@
     {
       title: "Abyssal ruins",
       spawn: [52, 450],
-      pearls: [[135, 390], [490, 260], [825, 360]],
       platforms: [
-        { x: 90, y: 420, width: 190 },
-        { x: 255, y: 350, width: 140 },
-        { x: 420, y: 370, width: 170 },
-        { x: 550, y: 290, width: 165 },
+        { x: 90, y: 420, width: 240 },
+        { x: 255, y: 350, width: 160 },
+        { x: 420, y: 350, width: 190 },
+        { x: 550, y: 290, width: 175 },
         { x: 690, y: 330, width: 150 },
-        { x: 810, y: 410, width: 125 },
+        { x: 730, y: 410, width: 205 },
       ],
       ladders: [
         { x: 140, top: 420, bottom: 482 },
         { x: 300, top: 350, bottom: 420 },
-        { x: 465, top: 370, bottom: 420 },
+        { x: 465, top: 350, bottom: 482 },
         { x: 600, top: 290, bottom: 370 },
         { x: 745, top: 330, bottom: 410 },
         { x: 850, top: 330, bottom: 482 },
@@ -166,7 +162,7 @@
       ],
       ruinPillars: [
         { x: 72, top: 155, bottom: 482 },
-        { x: 400, top: 105, bottom: 348 },
+        { x: 400, top: 105, bottom: 315 },
         { x: 925, top: 135, bottom: 482 },
       ],
       checkpoints: [[52, 450], [430, 355], [600, 370], [850, 410]],
@@ -175,22 +171,29 @@
     {
       title: "Coral heart sanctuary",
       timeLimit: 240,
-      spawn: [420, 445],
-      pearls: [[92, 370], [312, 230], [648, 230], [868, 370]],
+      spawn: [420, 408],
       platforms: [
         { x: 60, y: 425, width: 220 },
+        { x: 280, y: 425, width: 90 },
         { x: 370, y: 425, width: 220 },
+        { x: 590, y: 425, width: 90 },
         { x: 680, y: 425, width: 220 },
         { x: 110, y: 285, width: 220 },
+        { x: 330, y: 285, width: 50 },
         { x: 380, y: 285, width: 200 },
+        { x: 580, y: 285, width: 50 },
         { x: 630, y: 285, width: 220 },
+        { x: 60, y: 185, width: 295 },
         { x: 355, y: 185, width: 250 },
+        { x: 605, y: 185, width: 275 },
       ],
       ladders: [
         { x: 170, top: 285, bottom: 425 },
         { x: 480, top: 285, bottom: 425 },
         { x: 790, top: 285, bottom: 425 },
+        { x: 170, top: 185, bottom: 285 },
         { x: 480, top: 185, bottom: 285 },
+        { x: 790, top: 185, bottom: 285 },
       ],
       puzzles: [
         { id: 0, x: 135, y: 35, addends: [47, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
@@ -200,6 +203,7 @@
       ],
       masterLedger: { x: 480, y: 345, radius: 78 },
       restorationCore: { x: 480, y: 472, radius: 58 },
+      exit: { x: 480, y: 472 },
     },
   ];
   let selectedLevel = 0;
@@ -212,7 +216,6 @@
   let noiseSourceY = player.y;
   let alertMessage = "";
   let alertExpiresAt = 0;
-  const pearls = levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false }));
   const bubbles = Array.from({ length: 28 }, (_, index) => ({
     x: (index * 173 + 57) % world.width,
     y: (index * 97 + 31) % world.height,
@@ -349,11 +352,6 @@
         passage.discovered = false;
       });
     });
-    pearls.splice(
-      0,
-      pearls.length,
-      ...levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false })),
-    );
     finished = false;
     updateTimerHud();
     updateHud();
@@ -362,12 +360,11 @@
   }
 
   function updateHud() {
-    const collected = pearls.filter((pearl) => pearl.collected).length;
     const level = levels[selectedLevel];
     const solved = level.puzzles ? level.puzzles.filter((puzzle) => puzzle.solved).length : 0;
-    pearlCount.textContent = level.puzzles
-      ? `${collected}/${pearls.length} pearls · ${solved}/${level.puzzles.length} abaci`
-      : `${collected} / ${pearls.length} pearls`;
+    puzzleProgress.textContent = level.puzzles
+      ? `${solved}/${level.puzzles.length} abaci solved`
+      : "Explore the reef";
     if (timeExpired) {
       objective.textContent = "The restoration countdown ended · press R to try again.";
     } else if (finished && level.restorationCore) {
@@ -379,17 +376,17 @@
     } else if (level.masterLedger && masterLedgerActivated) {
       objective.textContent = "Master ledger balanced · awaken the coral heart to restore the reef.";
     } else if (level.masterLedger) {
-      objective.textContent = "Gather all four pearls, solve four abaci, and balance the central master ledger before time runs out.";
+      objective.textContent = "Solve four abaci and balance the central master ledger before time runs out.";
     } else if (level.puzzles && level.tideBarriers) {
-      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, hide from sentries, and cross the tide gates.`;
+      objective.textContent = `Solve ${level.puzzles.length} abaci, move quietly around sentries, cross the tide gates, and reach the exit.`;
     } else if (level.puzzles && level.hazards) {
-      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, avoid sentries and ruin hazards, then reach the exit.`;
+      objective.textContent = `Solve ${level.puzzles.length} abaci, avoid sentries and ruin hazards, then reach the exit.`;
     } else if (level.puzzles) {
-      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, then reach the exit.`;
+      objective.textContent = `Solve ${level.puzzles.length} abaci, then reach the exit.`;
     } else if (level.tideBarriers) {
-      objective.textContent = "Gather pearls, move quietly or hide from sentries, and cross the tide gates.";
+      objective.textContent = "Move quietly around sentries, cross the tide gates, and reach the exit.";
     } else {
-      objective.textContent = `${level.title}: find the three hidden pearls.`;
+      objective.textContent = `${level.title}: explore the connected reef and reach the exit.`;
     }
   }
 
@@ -448,7 +445,8 @@
 
   function exitIsOpen() {
     const level = levels[selectedLevel];
-    if (!level.exit || !pearls.every((pearl) => pearl.collected)) return false;
+    if (!level.exit) return false;
+    if (level.masterLedger) return masterLedgerActivated;
     return !level.puzzles || level.puzzles.every((puzzle) => puzzle.solved);
   }
 
@@ -565,23 +563,8 @@
     return nearest ? { puzzle: nearest, distance: nearestDistance } : null;
   }
 
-  function nearestPearl() {
-    let nearest = null;
-    let nearestDistance = Infinity;
-    pearls.forEach((pearl) => {
-      if (pearl.collected) return;
-      const distance = Math.hypot(player.x - pearl.x, player.y - pearl.y);
-      if (distance < nearestDistance) {
-        nearest = pearl;
-        nearestDistance = distance;
-      }
-    });
-    return nearest ? { pearl: nearest, distance: nearestDistance } : null;
-  }
-
   function updateInteractionPrompt() {
     if (interactionPrompt.hidden) return;
-    const nearby = nearestPearl();
     const nearbyPuzzle = nearestPuzzle();
     const nearbyEnemy = nearestEnemy();
     const tideBarrier = nearbyTideBarrier();
@@ -609,8 +592,7 @@
         message = "Master ledger balanced · reach the coral heart";
       } else {
         const solved = level.puzzles.filter((puzzle) => puzzle.solved).length;
-        const collected = pearls.filter((pearl) => pearl.collected).length;
-        message = `E · master ledger · ${solved}/${level.puzzles.length} abaci · ${collected}/${pearls.length} pearls`;
+        message = `E · master ledger · ${solved}/${level.puzzles.length} abaci solved`;
       }
     } else if (restorationCore) {
       message = masterLedgerActivated
@@ -627,8 +609,6 @@
     } else if (nearbyPuzzle && nearbyPuzzle.distance < 70) {
       const [first, second] = nearbyPuzzle.puzzle.addends;
       message = `E · solve ${first} + ${second} on abacus ${nearbyPuzzle.puzzle.id + 1}`;
-    } else if (nearby && nearby.distance < 52) {
-      message = "E · collect the glowing pearl";
     } else if (nearExit) {
       message = exitIsOpen() ? "E · enter the exit gate" : exitLockedMessage();
     } else if (exitIsOpen()) {
@@ -660,13 +640,13 @@
   }
 
   function exitLockedMessage() {
-    const missingPearls = pearls.filter((pearl) => !pearl.collected).length;
     const puzzles = levels[selectedLevel].puzzles || [];
     const missingPuzzles = puzzles.filter((puzzle) => !puzzle.solved).length;
-    const requirements = [];
-    if (missingPearls) requirements.push(`${missingPearls} pearl${missingPearls === 1 ? "" : "s"}`);
-    if (missingPuzzles) requirements.push(`${missingPuzzles} abac${missingPuzzles === 1 ? "us" : "uses"}`);
-    return `Exit sealed · find ${requirements.join(" and ")}`;
+    if (!missingPuzzles && levels[selectedLevel].masterLedger && !masterLedgerActivated) {
+      return "Exit sealed · balance the master ledger";
+    }
+    if (!missingPuzzles) return "Exit open · press E to enter";
+    return `Exit sealed · solve ${missingPuzzles} more ${missingPuzzles === 1 ? "abacus" : "abaci"}`;
   }
 
   function submitAbacus() {
@@ -748,12 +728,8 @@
 
     if (level.masterLedger && nearbyMasterLedger()) {
       const unsolved = level.puzzles.filter((item) => !item.solved).length;
-      const uncollected = pearls.filter((pearl) => !pearl.collected).length;
-      if (unsolved || uncollected) {
-        const remaining = [];
-        if (unsolved) remaining.push(`${unsolved} abaci`);
-        if (uncollected) remaining.push(`${uncollected} pearls`);
-        alertMessage = `Ledger incomplete · ${remaining.join(" and ")} remain`;
+      if (unsolved) {
+        alertMessage = `Ledger incomplete · solve ${unsolved} more abac${unsolved === 1 ? "us" : "i"}`;
       } else {
         masterLedgerActivated = true;
         alertMessage = "Master ledger balanced · restore the coral heart!";
@@ -787,12 +763,6 @@
       return;
     }
 
-    const nearby = nearestPearl();
-    if (!nearby || nearby.distance >= 52) return;
-    nearby.pearl.collected = true;
-    if (!level.exit && !isGuidedLevel() && pearls.every((pearl) => pearl.collected)) finished = true;
-    updateHud();
-    updateInteractionPrompt();
   }
 
   function toggleHide() {
@@ -846,9 +816,45 @@
       Math.abs(player.x - bed.x) < 34 && player.y > bed.y - 150 && player.y < bed.y + 8,
     );
     const nearLadder = level.ladders && level.ladders.some((ladder) =>
-      Math.abs(player.x - ladder.x) < 30 && player.y >= ladder.top - 12 && player.y <= ladder.bottom + 12,
+      Math.abs(player.x - ladder.x) < 30
+      && player.y >= ladder.top - player.radius - 8
+      && player.y <= ladder.bottom + 12,
     );
     return nearSeaweed || Boolean(nearLadder);
+  }
+
+  function isOnWalkableSurface() {
+    const level = levels[selectedLevel];
+    return player.y >= world.height - 110 || (level.platforms || []).some((platform) =>
+      player.x + player.radius > platform.x
+      && player.x - player.radius < platform.x + platform.width
+      && player.y >= platform.y - player.radius - 6
+      && player.y <= platform.y + 10,
+    );
+  }
+
+  function landOnPlatform(previousPosition, platformToDrop) {
+    if (player.y <= previousPosition.y) return;
+    const platforms = levels[selectedLevel].platforms || [];
+    for (const platform of platforms) {
+      if (platform === platformToDrop) continue;
+      const crossesTop = previousPosition.y + player.radius <= platform.y
+        && player.y + player.radius >= platform.y;
+      const overlapsPlatform = player.x + player.radius > platform.x
+        && player.x - player.radius < platform.x + platform.width;
+      if (!crossesTop || !overlapsPlatform) continue;
+      player.y = platform.y - player.radius;
+      break;
+    }
+  }
+
+  function supportingPlatform() {
+    const level = levels[selectedLevel];
+    return (level.platforms || []).find((platform) =>
+      player.x + player.radius > platform.x
+      && player.x - player.radius < platform.x + platform.width
+      && Math.abs(player.y + player.radius - platform.y) <= 2,
+    ) || null;
   }
 
   function isNearCover() {
@@ -1097,11 +1103,13 @@
 
     if (horizontal !== 0) facing = Math.sign(horizontal);
     const previousPosition = { x: player.x, y: player.y };
+    const platformToDrop = vertical > 0 ? supportingPlatform() : null;
     const stayingHidden = player.isHidden && horizontal === 0 && vertical === 0;
     if (player.isHidden && !stayingHidden) player.isHidden = false;
     const nearSeafloor = player.y >= world.height - 110;
+    const nearWalkableSurface = isOnWalkableSurface();
     const crouching = nearSeafloor && vertical > 0;
-    const climbing = vertical < 0 && isNearKelp();
+    const climbing = isNearKelp() && (vertical < 0 || (vertical > 0 && !nearSeafloor));
 
     if (stayingHidden) {
       movementState = "hiding";
@@ -1116,7 +1124,7 @@
       const magnitude = Math.hypot(horizontal, vertical) || 1;
       player.x += (horizontal / magnitude) * player.speed * deltaTime;
       player.y += (vertical / magnitude) * player.speed * deltaTime;
-      movementState = nearSeafloor && horizontal !== 0 && vertical === 0
+      movementState = nearWalkableSurface && horizontal !== 0 && vertical === 0
         ? "walking"
         : horizontal !== 0 || vertical !== 0
           ? "swimming"
@@ -1124,6 +1132,7 @@
     }
 
     applyOceanCurrents(deltaTime);
+    landOnPlatform(previousPosition, platformToDrop);
     player.x = Math.max(player.radius, Math.min(world.width - player.radius, player.x));
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
     const movedDistance = Math.hypot(player.x - previousPosition.x, player.y - previousPosition.y);
@@ -1192,45 +1201,46 @@
     else drawLevelFive();
   }
 
-  function drawLevelOne() {
-    const level = levels[0];
-    const route = [
-      [68, 455], [160, 455], [160, 394], [300, 394],
-      [405, 394], [405, 324], [560, 324], [660, 324],
-      [660, 254], [800, 254], [850, 254], [850, 390], [914, 448],
-    ];
-
+  function drawRoute(points, color, glow) {
     context.save();
     context.beginPath();
-    route.forEach(([x, y], index) => {
+    points.forEach(([x, y], index) => {
       if (index === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     });
-    context.setLineDash([5, 9]);
-    context.strokeStyle = "rgba(255, 228, 157, 0.74)";
+    context.setLineDash([6, 9]);
+    context.lineCap = "round";
+    context.strokeStyle = color;
     context.lineWidth = 3;
-    context.shadowColor = "#ffe49a";
-    context.shadowBlur = 10;
+    context.shadowColor = glow;
+    context.shadowBlur = 11;
     context.stroke();
     context.setLineDash([]);
     context.shadowBlur = 0;
-    route.forEach(([x, y], index) => {
+    points.forEach(([x, y], index) => {
       if (index % 2 !== 0) return;
       context.beginPath();
       context.arc(x, y, 3, 0, Math.PI * 2);
-      context.fillStyle = "#fff0b0";
+      context.fillStyle = color;
       context.fill();
     });
     context.restore();
+  }
 
-    level.platforms.forEach((platform, index) => {
-      drawReefPlatform(platform, index);
-    });
+  function drawLevelOne() {
+    const level = levels[0];
+    const route = [
+      [68, 455], [160, 455], [160, 377], [405, 377], [405, 307],
+      [660, 307], [660, 237], [850, 237], [850, 373], [850, 465], [914, 465],
+    ];
+
+    drawRoute(route, "rgba(255, 228, 157, 0.82)", "#ffe49a");
+    level.platforms.forEach((platform, index) => drawReefPlatform(platform, index));
     level.ladders.forEach(drawLadder);
 
     const platformCorals = ["#ff8aaa", "#68e5d3", "#ffc372", "#bb91ff"];
     level.platforms.forEach((platform, index) => {
-      drawCoral(platform.x + 18, platform.y + 5, 0.36, platformCorals[index]);
+      drawCoral(platform.x + 18, platform.y + 5, 0.36, platformCorals[index % platformCorals.length]);
       drawCoral(platform.x + platform.width - 16, platform.y + 5, 0.27, platformCorals[(index + 1) % platformCorals.length]);
     });
 
@@ -1241,35 +1251,16 @@
   function drawLevelTwo() {
     const level = levels[1];
     const route = [
-      [56, 455], [160, 455], [160, 420], [300, 420], [325, 420],
-      [375, 420], [375, 350], [520, 350], [560, 350], [615, 350],
-      [615, 280], [745, 280], [835, 280], [835, 400], [918, 448],
+      [56, 455], [160, 455], [160, 403], [325, 403], [375, 403],
+      [375, 333], [560, 333], [615, 333], [615, 263], [835, 263],
+      [835, 383], [835, 465], [918, 465],
     ];
 
     context.save();
     context.fillStyle = "rgba(36, 36, 91, 0.15)";
     context.fillRect(0, 0, world.width, world.height);
-    context.beginPath();
-    route.forEach(([x, y], index) => {
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.setLineDash([4, 10]);
-    context.strokeStyle = "rgba(145, 226, 255, 0.72)";
-    context.lineWidth = 3;
-    context.shadowColor = "#7de3ff";
-    context.shadowBlur = 10;
-    context.stroke();
-    context.setLineDash([]);
-    context.shadowBlur = 0;
-    route.forEach(([x, y], index) => {
-      if (index % 2 !== 0) return;
-      context.beginPath();
-      context.arc(x, y, 3, 0, Math.PI * 2);
-      context.fillStyle = "#c5f6ff";
-      context.fill();
-    });
     context.restore();
+    drawRoute(route, "rgba(145, 226, 255, 0.82)", "#7de3ff");
 
     level.platforms.forEach(drawTwilightPlatform);
     level.ladders.forEach((ladder) => drawLadder(ladder, "#8de8ef"));
@@ -1282,27 +1273,16 @@
   function drawLevelThree() {
     const level = levels[2];
     const route = [
-      [56, 455], [160, 455], [160, 420], [300, 420], [255, 345],
-      [350, 345], [415, 350], [520, 350], [560, 270], [635, 270],
-      [690, 290], [790, 290], [805, 390], [918, 448],
+      [56, 455], [160, 455], [160, 403], [255, 403], [255, 328],
+      [350, 328], [415, 333], [560, 333], [560, 253], [635, 253],
+      [690, 273], [805, 273], [805, 373], [805, 465], [918, 465],
     ];
 
     context.save();
     context.fillStyle = "rgba(25, 16, 75, 0.24)";
     context.fillRect(0, 0, world.width, world.height);
-    context.beginPath();
-    route.forEach(([x, y], index) => {
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.setLineDash([4, 10]);
-    context.strokeStyle = "rgba(183, 170, 255, 0.76)";
-    context.lineWidth = 3;
-    context.shadowColor = "#b5a6ff";
-    context.shadowBlur = 12;
-    context.stroke();
     context.restore();
-
+    drawRoute(route, "rgba(183, 170, 255, 0.84)", "#b5a6ff");
     level.currents.forEach(drawOceanCurrent);
     level.platforms.forEach((platform, index) => drawTwilightPlatform(platform, index + 1));
     level.ladders.forEach((ladder) => drawLadder(ladder, "#c0adff"));
@@ -1321,27 +1301,17 @@
   function drawLevelFour() {
     const level = levels[3];
     const route = [
-      [52, 455], [140, 455], [140, 420], [300, 420], [300, 350],
-      [390, 350], [465, 370], [600, 370], [600, 290], [690, 290],
-      [745, 330], [850, 330], [850, 410], [918, 448],
+      [52, 455], [140, 455], [140, 403], [300, 403], [300, 333],
+      [380, 333], [465, 333], [600, 333], [600, 273], [690, 273],
+      [745, 313], [745, 393], [850, 393], [850, 465], [918, 465],
     ];
 
     context.save();
     context.fillStyle = "rgba(25, 28, 57, 0.3)";
     context.fillRect(0, 0, world.width, world.height);
     level.ruinPillars.forEach(drawRuinPillar);
-    context.beginPath();
-    route.forEach(([x, y], index) => {
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.setLineDash([4, 10]);
-    context.strokeStyle = "rgba(255, 213, 135, 0.66)";
-    context.lineWidth = 3;
-    context.shadowColor = "#e7bb78";
-    context.shadowBlur = 10;
-    context.stroke();
     context.restore();
+    drawRoute(route, "rgba(255, 213, 135, 0.82)", "#e7bb78");
 
     level.platforms.forEach(drawRuinPlatform);
     level.ladders.forEach((ladder) => drawLadder(ladder, "#c8b787"));
@@ -1355,28 +1325,21 @@
   function drawLevelFive() {
     const level = levels[4];
     const route = [
-      [480, 480], [480, 425], [480, 345], [480, 285],
-      [170, 285], [170, 185], [365, 185], [595, 185], [790, 185],
+      [420, 408], [480, 408], [480, 268], [170, 268], [170, 168],
+      [135, 168], [365, 168], [595, 168], [825, 168], [790, 168],
+      [790, 268], [480, 268], [480, 408], [480, 455],
     ];
 
     context.save();
     context.fillStyle = "rgba(10, 48, 69, 0.26)";
     context.fillRect(0, 0, world.width, world.height);
-    context.beginPath();
-    route.forEach(([x, y], index) => {
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.setLineDash([4, 10]);
-    context.strokeStyle = "rgba(143, 255, 215, 0.7)";
-    context.lineWidth = 3;
-    context.shadowColor = "#6ef2d0";
-    context.shadowBlur = 12;
-    context.stroke();
     context.restore();
+    drawRoute(route, "rgba(143, 255, 215, 0.84)", "#6ef2d0");
 
     level.platforms.forEach((platform, index) => drawTwilightPlatform(platform, index + 2));
     level.ladders.forEach((ladder) => drawLadder(ladder, "#86ead0"));
+    drawEntrance(level.spawn[0], level.spawn[1]);
+    drawExit(level.exit.x, level.exit.y, masterLedgerActivated);
     drawRestorationCore(level.restorationCore, masterLedgerActivated, finished);
     drawMasterLedger(level.masterLedger, level.puzzles, masterLedgerActivated);
   }
@@ -2389,26 +2352,6 @@
     context.restore();
   }
 
-  function drawPearl(pearl) {
-    if (pearl.collected) return;
-    const shimmer = 1 + Math.sin(elapsed * 3 + pearl.x) * 0.08;
-    context.save();
-    context.translate(pearl.x, pearl.y);
-    context.scale(shimmer, shimmer);
-    context.shadowColor = "#fff0b0";
-    context.shadowBlur = 20;
-    context.beginPath();
-    context.arc(0, 0, 11, 0, Math.PI * 2);
-    context.fillStyle = "#fff0b0";
-    context.fill();
-    context.shadowBlur = 0;
-    context.beginPath();
-    context.arc(-3, -4, 3, 0, Math.PI * 2);
-    context.fillStyle = "#ffffff";
-    context.fill();
-    context.restore();
-  }
-
   function drawExplorer() {
     const swimming = movementState === "swimming";
     const walking = movementState === "walking";
@@ -2603,7 +2546,6 @@
       levels[selectedLevel].puzzles.forEach(drawAbacusPuzzle);
     }
     (levels[selectedLevel].enemies || []).forEach(drawRoboticFish);
-    pearls.forEach(drawPearl);
     drawExplorer();
 
     if (finished || timeExpired) {

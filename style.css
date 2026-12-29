@@ -434,11 +434,6 @@ canvas {
   pointer-events: none;
 }
 
-.pearl-icon {
-  color: #ffe59a;
-  font-size: 1.15rem;
-}
-
 .game-footer {
   margin-top: 15px;
   color: #a9cad5;

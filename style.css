@@ -380,6 +380,26 @@ canvas {
   backdrop-filter: blur(8px);
 }
 
+.interaction-prompt {
+  position: absolute;
+  z-index: 1;
+  bottom: 16px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  padding: 9px 15px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(180 241 229 / 28%);
+  border-radius: 999px;
+  background: rgb(3 35 59 / 78%);
+  box-shadow: 0 5px 22px rgb(0 0 0 / 18%);
+  color: #e6fbf3;
+  font-size: 0.78rem;
+  text-align: center;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
 .pearl-icon {
   color: #ffe59a;
   font-size: 1.15rem;
@@ -602,6 +622,11 @@ button:focus-visible {
   .game-footer {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .interaction-prompt {
+    font-size: 0.68rem;
+    white-space: normal;
   }
 
   .main-menu {

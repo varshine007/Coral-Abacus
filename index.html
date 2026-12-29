@@ -35,6 +35,7 @@
           <span class="pearl-icon">✦</span>
           <span id="pearl-count">0 / 3 pearls</span>
         </div>
+        <div class="interaction-prompt" id="interaction-prompt" aria-live="polite" aria-atomic="true" hidden></div>
         <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
           <div class="menu-top">
             <div class="menu-copy">
@@ -96,7 +97,7 @@
       </section>
 
       <footer class="game-footer" hidden>
-        <p>Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · crouch with <kbd>S</kbd> near the seabed · climb with <kbd>W</kbd> by kelp</p>
+        <p>Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>W</kbd> climb by kelp · <kbd>S</kbd> crouch on the seabed · <kbd>H</kbd> hide near cover · <kbd>E</kbd> interact · <kbd>R</kbd> restart</p>
         <button id="restart" type="button">Start over</button>
       </footer>
     </main>
@@ -115,6 +116,10 @@
       <div class="control-guide">
         <span>Explore</span>
         <span><kbd>S</kbd> crouch on the seabed · <kbd>W</kbd> climb beside kelp</span>
+      </div>
+      <div class="control-guide">
+        <span>Interact</span>
+        <span><kbd>E</kbd> collect a nearby pearl · <kbd>H</kbd> hide · <kbd>R</kbd> restart</span>
       </div>
       <p class="dialog-note">Choose a dive, then press Play adventure when you are ready.</p>
       <button class="dialog-done" type="button">Lovely, let's go</button>

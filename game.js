@@ -4,6 +4,7 @@
   const pearlCount = document.querySelector("#pearl-count");
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
+  const interactionPrompt = document.querySelector("#interaction-prompt");
   const mainMenu = document.querySelector("#main-menu");
   const gameHeader = document.querySelector(".game-header");
   const gameHud = document.querySelector("#game-hud");
@@ -12,7 +13,7 @@
 
   const world = { width: 960, height: 540 };
   const keys = new Set();
-  const player = { x: 120, y: 270, radius: 17, speed: 220 };
+  const player = { x: 120, y: 270, radius: 17, speed: 220, isHidden: false };
   const seaweedBeds = [
     { x: 35, y: 505, scale: 1.2, phase: 0.2 },
     { x: 394, y: 506, scale: 1.12, phase: 1.8 },
@@ -46,6 +47,14 @@
     { x: 717, y: 506, scale: 1.15, color: "#ffa766" },
     { x: 883, y: 503, scale: 1.4, color: "#bf85ff" },
   ];
+  const hidingPlaces = [
+    ...coralBeds.map(({ x, y }) => ({ x, y })),
+    ...seaweedBeds.map(({ x, y }) => ({ x, y })),
+    { x: 22, y: 516 },
+    { x: 176, y: 525 },
+    { x: 680, y: 522 },
+    { x: 940, y: 520 },
+  ];
 
   let lastTime = 0;
   let elapsed = 0;
@@ -64,6 +73,7 @@
   function resetGame() {
     player.x = 120;
     player.y = 270;
+    player.isHidden = false;
     movementState = "idle";
     facing = 1;
     pearls.splice(
@@ -73,6 +83,7 @@
     );
     finished = false;
     updateHud();
+    updateInteractionPrompt();
   }
 
   function updateHud() {
@@ -81,6 +92,64 @@
     objective.textContent = finished
       ? "The reef is glowing again. Lovely swimming!"
       : `${levels[selectedLevel].title}: find the three hidden pearls.`;
+  }
+
+  function nearestPearl() {
+    let nearest = null;
+    let nearestDistance = Infinity;
+    pearls.forEach((pearl) => {
+      if (pearl.collected) return;
+      const distance = Math.hypot(player.x - pearl.x, player.y - pearl.y);
+      if (distance < nearestDistance) {
+        nearest = pearl;
+        nearestDistance = distance;
+      }
+    });
+    return nearest ? { pearl: nearest, distance: nearestDistance } : null;
+  }
+
+  function updateInteractionPrompt() {
+    if (interactionPrompt.hidden) return;
+    const nearby = nearestPearl();
+    let message;
+    if (player.isHidden) {
+      message = "Hidden in the reef · press H to come out";
+    } else if (finished) {
+      message = "Reef restored · press R to dive again";
+    } else if (nearby && nearby.distance < 52) {
+      message = "E · collect the glowing pearl";
+    } else if (isNearKelp() && isNearCover()) {
+      message = "W · climb the kelp · H · hide in cover";
+    } else if (isNearKelp()) {
+      message = "W · climb the kelp";
+    } else if (isNearCover()) {
+      message = "H · hide among the coral";
+    } else {
+      message = "Explore the reef · E to interact · H to hide near coral";
+    }
+    if (interactionPrompt.textContent !== message) interactionPrompt.textContent = message;
+  }
+
+  function interact() {
+    if (player.isHidden || finished) return;
+    const nearby = nearestPearl();
+    if (!nearby || nearby.distance >= 52) return;
+    nearby.pearl.collected = true;
+    if (pearls.every((pearl) => pearl.collected)) finished = true;
+    updateHud();
+    updateInteractionPrompt();
+  }
+
+  function toggleHide() {
+    if (player.isHidden) {
+      player.isHidden = false;
+      movementState = "idle";
+    } else if (isNearCover()) {
+      player.isHidden = true;
+      keys.clear();
+      movementState = "hiding";
+    }
+    updateInteractionPrompt();
   }
 
   function chooseLevel(index) {
@@ -96,6 +165,7 @@
 
   function startGame() {
     keys.clear();
+    interactionPrompt.hidden = false;
     resetGame();
     mainMenu.hidden = true;
     gameHeader.hidden = false;
@@ -106,6 +176,7 @@
 
   function returnToMenu() {
     keys.clear();
+    interactionPrompt.hidden = true;
     mainMenu.hidden = false;
     gameHeader.hidden = true;
     gameHud.hidden = true;
@@ -119,6 +190,11 @@
     );
   }
 
+  function isNearCover() {
+    return player.y >= world.height - 155
+      && hidingPlaces.some((place) => Math.hypot(player.x - place.x, player.y - place.y) < 100);
+  }
+
   function update(deltaTime) {
     if (finished) return;
 
@@ -130,11 +206,15 @@
     if (keys.has("arrowdown") || keys.has("s")) vertical += 1;
 
     if (horizontal !== 0) facing = Math.sign(horizontal);
+    const stayingHidden = player.isHidden && horizontal === 0 && vertical === 0;
+    if (player.isHidden && !stayingHidden) player.isHidden = false;
     const nearSeafloor = player.y >= world.height - 110;
     const crouching = nearSeafloor && vertical > 0;
     const climbing = vertical < 0 && isNearKelp();
 
-    if (crouching) {
+    if (stayingHidden) {
+      movementState = "hiding";
+    } else if (crouching) {
       movementState = "crouching";
       player.x += horizontal * player.speed * 0.42 * deltaTime;
     } else if (climbing) {
@@ -155,14 +235,6 @@
     player.x = Math.max(player.radius, Math.min(world.width - player.radius, player.x));
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
 
-    pearls.forEach((pearl) => {
-      if (!pearl.collected && Math.hypot(player.x - pearl.x, player.y - pearl.y) < 30) {
-        pearl.collected = true;
-        if (pearls.every((item) => item.collected)) finished = true;
-        updateHud();
-      }
-    });
-
     if (!reducedMotion) {
       bubbles.forEach((bubble) => {
         bubble.y -= bubble.speed * deltaTime;
@@ -178,6 +250,7 @@
         if (mote.y < 0) mote.y = world.height;
       });
     }
+    updateInteractionPrompt();
   }
 
   function drawBackground() {
@@ -475,13 +548,14 @@
     const swimming = movementState === "swimming";
     const walking = movementState === "walking";
     const climbing = movementState === "climbing";
-    const crouching = movementState === "crouching";
+    const crouching = movementState === "crouching" || player.isHidden;
     const stride = Math.sin(elapsed * (walking ? 11 : 7));
     const bob = movementState === "idle" ? Math.sin(elapsed * 2.4) * 2 : swimming ? Math.sin(elapsed * 8) * 1.5 : 0;
 
     context.save();
     context.translate(player.x, player.y + bob + (crouching ? 4 : 0));
     context.scale(facing * 1.35, 1.35);
+    if (player.isHidden) context.globalAlpha = 0.22;
     if (swimming) context.rotate(Math.PI / 2 * facing + (keys.has("arrowup") || keys.has("w") ? -0.22 : 0));
     if (crouching) context.rotate(0.3);
 
@@ -705,6 +779,14 @@
   window.addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("is-playing")) return;
     const key = event.key.toLowerCase();
+    if (["e", "h", "r"].includes(key)) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (key === "e") interact();
+      if (key === "h") toggleHide();
+      if (key === "r") resetGame();
+      return;
+    }
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
       event.preventDefault();
     }

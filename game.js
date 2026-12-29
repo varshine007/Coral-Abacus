@@ -21,11 +21,33 @@
     { x: 932, y: 506, scale: 1.35, phase: 0.8 },
   ];
   const levels = [
-    { title: "Sunlit shallows", pearls: [[310, 180], [600, 350], [820, 190]] },
+    {
+      title: "Sunlit shallows",
+      spawn: [68, 450],
+      pearls: [[108, 432], [575, 202], [744, 207]],
+      platforms: [
+        { x: 122, y: 394, width: 194 },
+        { x: 370, y: 324, width: 205 },
+        { x: 620, y: 254, width: 194 },
+        { x: 800, y: 390, width: 136 },
+      ],
+      ladders: [
+        { x: 160, top: 394, bottom: 482 },
+        { x: 405, top: 324, bottom: 394 },
+        { x: 660, top: 254, bottom: 324 },
+        { x: 850, top: 254, bottom: 482 },
+      ],
+      puzzles: [
+        { id: 0, x: 263, y: 305, target: 3, value: 0, solved: false, feedback: "" },
+        { id: 1, x: 510, y: 235, target: 2, value: 0, solved: false, feedback: "" },
+      ],
+      exit: { x: 914, y: 448 },
+    },
     { title: "Twilight garden", pearls: [[260, 145], [515, 300], [785, 195]] },
     { title: "Moonlit cove", pearls: [[190, 350], [500, 165], [790, 340]] },
   ];
   let selectedLevel = 0;
+  let activePuzzleId = null;
   const pearls = levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false }));
   const bubbles = Array.from({ length: 28 }, (_, index) => ({
     x: (index * 173 + 57) % world.width,
@@ -71,11 +93,21 @@
   }
 
   function resetGame() {
-    player.x = 120;
-    player.y = 270;
+    const spawn = levels[selectedLevel].spawn || [120, 270];
+    player.x = spawn[0];
+    player.y = spawn[1];
     player.isHidden = false;
     movementState = "idle";
     facing = 1;
+    activePuzzleId = null;
+    levels.forEach((level) => {
+      if (!level.puzzles) return;
+      level.puzzles.forEach((puzzle) => {
+        puzzle.value = 0;
+        puzzle.solved = false;
+        puzzle.feedback = "";
+      });
+    });
     pearls.splice(
       0,
       pearls.length,
@@ -88,10 +120,42 @@
 
   function updateHud() {
     const collected = pearls.filter((pearl) => pearl.collected).length;
-    pearlCount.textContent = `${collected} / ${pearls.length} pearls`;
+    const level = levels[selectedLevel];
+    const solved = level.puzzles ? level.puzzles.filter((puzzle) => puzzle.solved).length : 0;
+    pearlCount.textContent = level.puzzles
+      ? `${collected}/${pearls.length} pearls · ${solved}/${level.puzzles.length} abaci`
+      : `${collected} / ${pearls.length} pearls`;
     objective.textContent = finished
-      ? "The reef is glowing again. Lovely swimming!"
-      : `${levels[selectedLevel].title}: find the three hidden pearls.`;
+      ? "The reef gate is open. Lovely exploring!"
+      : level.puzzles
+        ? "Find the pearls, solve both abaci, then reach the exit."
+        : `${level.title}: find the three hidden pearls.`;
+  }
+
+  function isGuidedLevel() {
+    return Boolean(levels[selectedLevel].puzzles);
+  }
+
+  function exitIsOpen() {
+    const level = levels[selectedLevel];
+    return Boolean(level.exit)
+      && pearls.every((pearl) => pearl.collected)
+      && level.puzzles.every((puzzle) => puzzle.solved);
+  }
+
+  function nearestPuzzle() {
+    if (!isGuidedLevel()) return null;
+    let nearest = null;
+    let nearestDistance = Infinity;
+    levels[selectedLevel].puzzles.forEach((puzzle) => {
+      if (puzzle.solved) return;
+      const distance = Math.hypot(player.x - puzzle.x, player.y - (puzzle.y + 41));
+      if (distance < nearestDistance) {
+        nearest = puzzle;
+        nearestDistance = distance;
+      }
+    });
+    return nearest ? { puzzle: nearest, distance: nearestDistance } : null;
   }
 
   function nearestPearl() {
@@ -111,13 +175,26 @@
   function updateInteractionPrompt() {
     if (interactionPrompt.hidden) return;
     const nearby = nearestPearl();
+    const nearbyPuzzle = nearestPuzzle();
+    const level = levels[selectedLevel];
+    const nearExit = level.exit
+      && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62;
     let message;
-    if (player.isHidden) {
+    if (activePuzzleId !== null) {
+      const puzzle = level.puzzles.find((item) => item.id === activePuzzleId);
+      message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ←/→ move beads · E check · Esc close`;
+    } else if (player.isHidden) {
       message = "Hidden in the reef · press H to come out";
     } else if (finished) {
-      message = "Reef restored · press R to dive again";
+      message = "Exit reached · press R to explore again";
+    } else if (nearbyPuzzle && nearbyPuzzle.distance < 70) {
+      message = `E · use abacus ${nearbyPuzzle.puzzle.id + 1}`;
     } else if (nearby && nearby.distance < 52) {
       message = "E · collect the glowing pearl";
+    } else if (nearExit) {
+      message = exitIsOpen() ? "E · enter the exit gate" : exitLockedMessage();
+    } else if (exitIsOpen()) {
+      message = "Exit open · follow the lantern path to leave";
     } else if (isNearKelp() && isNearCover()) {
       message = "W · climb the kelp · H · hide in cover";
     } else if (isNearKelp()) {
@@ -130,12 +207,68 @@
     if (interactionPrompt.textContent !== message) interactionPrompt.textContent = message;
   }
 
+  function exitLockedMessage() {
+    const missingPearls = pearls.filter((pearl) => !pearl.collected).length;
+    const missingPuzzles = levels[selectedLevel].puzzles.filter((puzzle) => !puzzle.solved).length;
+    const requirements = [];
+    if (missingPearls) requirements.push(`${missingPearls} pearl${missingPearls === 1 ? "" : "s"}`);
+    if (missingPuzzles) requirements.push(`${missingPuzzles} abacus${missingPuzzles === 1 ? "" : "es"}`);
+    return `Exit sealed · find ${requirements.join(" and ")}`;
+  }
+
+  function submitAbacus() {
+    const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
+    if (!puzzle) return;
+    if (puzzle.value === puzzle.target) {
+      puzzle.solved = true;
+      puzzle.feedback = "";
+      activePuzzleId = null;
+      updateHud();
+    } else {
+      puzzle.feedback = `Not yet · count ${puzzle.value} beads and try again`;
+    }
+    updateInteractionPrompt();
+  }
+
+  function adjustAbacus(amount) {
+    const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
+    if (!puzzle) return;
+    puzzle.value = Math.max(0, Math.min(5, puzzle.value + amount));
+    puzzle.feedback = "";
+    updateInteractionPrompt();
+  }
+
   function interact() {
+    if (activePuzzleId !== null) {
+      submitAbacus();
+      return;
+    }
     if (player.isHidden || finished) return;
+
+    const level = levels[selectedLevel];
+    const puzzle = nearestPuzzle();
+    if (puzzle && puzzle.distance < 70) {
+      activePuzzleId = puzzle.puzzle.id;
+      puzzle.puzzle.feedback = "";
+      updateInteractionPrompt();
+      return;
+    }
+
+    if (level.exit && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62) {
+      if (exitIsOpen()) {
+        finished = true;
+        updateHud();
+      } else {
+        interactionPrompt.textContent = exitLockedMessage();
+      }
+      updateInteractionPrompt();
+      return;
+    }
+
     const nearby = nearestPearl();
     if (!nearby || nearby.distance >= 52) return;
     nearby.pearl.collected = true;
-    if (pearls.every((pearl) => pearl.collected)) finished = true;
+    if (!isGuidedLevel() && pearls.every((pearl) => pearl.collected)) finished = true;
     updateHud();
     updateInteractionPrompt();
   }
@@ -185,9 +318,14 @@
   }
 
   function isNearKelp() {
-    return seaweedBeds.some((bed) =>
+    const level = levels[selectedLevel];
+    const nearSeaweed = seaweedBeds.some((bed) =>
       Math.abs(player.x - bed.x) < 34 && player.y > bed.y - 150 && player.y < bed.y + 8,
     );
+    const nearLadder = level.ladders && level.ladders.some((ladder) =>
+      Math.abs(player.x - ladder.x) < 30 && player.y >= ladder.top - 12 && player.y <= ladder.bottom + 12,
+    );
+    return nearSeaweed || Boolean(nearLadder);
   }
 
   function isNearCover() {
@@ -197,6 +335,11 @@
 
   function update(deltaTime) {
     if (finished) return;
+    if (activePuzzleId !== null) {
+      movementState = "idle";
+      updateInteractionPrompt();
+      return;
+    }
 
     let horizontal = 0;
     let vertical = 0;
@@ -289,6 +432,234 @@
     coralBeds.forEach((coral) => drawCoral(coral.x, coral.y, coral.scale, coral.color));
     drawAnemone(346, 508, 15, "#50ead8", 8);
     drawAnemone(623, 513, 18, "#ff75b5", 9);
+    if (isGuidedLevel()) drawLevelOne();
+  }
+
+  function drawLevelOne() {
+    const level = levels[0];
+    const route = [
+      [68, 455], [160, 455], [160, 394], [300, 394],
+      [405, 394], [405, 324], [560, 324], [660, 324],
+      [660, 254], [800, 254], [850, 254], [850, 390], [914, 448],
+    ];
+
+    context.save();
+    context.beginPath();
+    route.forEach(([x, y], index) => {
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.setLineDash([5, 9]);
+    context.strokeStyle = "rgba(255, 228, 157, 0.74)";
+    context.lineWidth = 3;
+    context.shadowColor = "#ffe49a";
+    context.shadowBlur = 10;
+    context.stroke();
+    context.setLineDash([]);
+    context.shadowBlur = 0;
+    route.forEach(([x, y], index) => {
+      if (index % 2 !== 0) return;
+      context.beginPath();
+      context.arc(x, y, 3, 0, Math.PI * 2);
+      context.fillStyle = "#fff0b0";
+      context.fill();
+    });
+    context.restore();
+
+    level.platforms.forEach((platform, index) => {
+      drawReefPlatform(platform, index);
+    });
+    level.ladders.forEach(drawLadder);
+
+    const platformCorals = ["#ff8aaa", "#68e5d3", "#ffc372", "#bb91ff"];
+    level.platforms.forEach((platform, index) => {
+      drawCoral(platform.x + 18, platform.y + 5, 0.36, platformCorals[index]);
+      drawCoral(platform.x + platform.width - 16, platform.y + 5, 0.27, platformCorals[(index + 1) % platformCorals.length]);
+    });
+
+    drawEntrance(level.spawn[0], level.spawn[1]);
+    drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawReefPlatform(platform, index) {
+    const top = platform.y;
+    const height = 22;
+    const stone = context.createLinearGradient(0, top, 0, top + height);
+    stone.addColorStop(0, "#75b5a4");
+    stone.addColorStop(0.28, "#477d7a");
+    stone.addColorStop(1, "#244e61");
+
+    context.save();
+    context.shadowColor = "rgba(1, 23, 40, 0.45)";
+    context.shadowBlur = 13;
+    context.shadowOffsetY = 7;
+    context.fillStyle = stone;
+    context.beginPath();
+    context.moveTo(platform.x + 8, top + 5);
+    context.quadraticCurveTo(platform.x + 13, top - 4, platform.x + 30, top + 1);
+    context.lineTo(platform.x + platform.width - 24, top + 1);
+    context.quadraticCurveTo(platform.x + platform.width - 8, top - 3, platform.x + platform.width - 3, top + 8);
+    context.lineTo(platform.x + platform.width - 8, top + height - 4);
+    context.quadraticCurveTo(platform.x + platform.width / 2, top + height + 5, platform.x + 5, top + height - 3);
+    context.closePath();
+    context.fill();
+    context.shadowColor = "transparent";
+    context.shadowBlur = 0;
+    context.shadowOffsetY = 0;
+
+    context.strokeStyle = "rgba(204, 255, 221, 0.78)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(platform.x + 16, top + 3);
+    context.lineTo(platform.x + platform.width - 18, top + 3);
+    context.stroke();
+
+    context.fillStyle = index % 2 ? "#b5f0cf" : "#ffd78e";
+    for (let mark = 0; mark < 4; mark += 1) {
+      const x = platform.x + 34 + mark * ((platform.width - 68) / 3);
+      context.globalAlpha = 0.6;
+      context.beginPath();
+      context.arc(x, top + 8, 1.5, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawLadder(ladder) {
+    const railGap = 11;
+    context.save();
+    context.strokeStyle = "#d5b879";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.shadowColor = "#ffe49a";
+    context.shadowBlur = 6;
+    context.beginPath();
+    context.moveTo(ladder.x - railGap, ladder.top);
+    context.lineTo(ladder.x - railGap, ladder.bottom);
+    context.moveTo(ladder.x + railGap, ladder.top);
+    context.lineTo(ladder.x + railGap, ladder.bottom);
+    context.stroke();
+    context.shadowBlur = 0;
+    context.strokeStyle = "#fff0bd";
+    context.lineWidth = 2;
+    for (let y = ladder.top + 10; y < ladder.bottom; y += 14) {
+      context.beginPath();
+      context.moveTo(ladder.x - railGap + 1, y);
+      context.lineTo(ladder.x + railGap - 1, y);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawEntrance(x, y) {
+    context.save();
+    context.translate(x, y);
+    context.strokeStyle = "#7de8d4";
+    context.lineWidth = 4;
+    context.shadowColor = "#6ce9d5";
+    context.shadowBlur = 15;
+    context.beginPath();
+    context.arc(0, 0, 24, Math.PI * 0.88, Math.PI * 2.12);
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(30, 147, 151, 0.22)";
+    context.beginPath();
+    context.ellipse(0, 0, 17, 26, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.textAlign = "center";
+    context.fillStyle = "#d9fff1";
+    context.font = "700 9px Trebuchet MS, sans-serif";
+    context.fillText("ENTRANCE", 0, -34);
+    context.restore();
+  }
+
+  function drawExit(x, y, open) {
+    context.save();
+    context.translate(x, y);
+    const gateColor = open ? "#9bffe0" : "#ffc777";
+    context.strokeStyle = gateColor;
+    context.lineWidth = 5;
+    context.shadowColor = gateColor;
+    context.shadowBlur = 18;
+    context.beginPath();
+    context.arc(0, -2, 24, Math.PI, Math.PI * 2);
+    context.lineTo(24, 4);
+    context.moveTo(-24, -2);
+    context.lineTo(-24, 4);
+    context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = open ? "rgba(97, 255, 215, 0.3)" : "rgba(255, 195, 115, 0.22)";
+    context.beginPath();
+    context.ellipse(0, 1, 17, 21, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.textAlign = "center";
+    context.fillStyle = gateColor;
+    context.font = "700 10px Trebuchet MS, sans-serif";
+    context.fillText(open ? "EXIT OPEN" : "EXIT", 0, -34);
+    context.restore();
+  }
+
+  function drawAbacusPuzzle(puzzle) {
+    const width = 120;
+    const height = 82;
+    const left = puzzle.x - width / 2;
+    const frame = context.createLinearGradient(left, puzzle.y, left + width, puzzle.y + height);
+    frame.addColorStop(0, "#e1bd80");
+    frame.addColorStop(0.48, "#a87551");
+    frame.addColorStop(1, "#654b48");
+
+    context.save();
+    context.shadowColor = puzzle.solved ? "#87ffda" : "#142f43";
+    context.shadowBlur = puzzle.solved ? 17 : 10;
+    context.fillStyle = frame;
+    context.beginPath();
+    context.roundRect(left, puzzle.y, width, height, 8);
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = puzzle.id === activePuzzleId ? "#fff0b0" : "#f1d9a8";
+    context.lineWidth = puzzle.id === activePuzzleId ? 3 : 1.5;
+    context.stroke();
+
+    context.fillStyle = "#173c4c";
+    context.beginPath();
+    context.roundRect(left + 8, puzzle.y + 8, width - 16, height - 16, 5);
+    context.fill();
+
+    context.textAlign = "center";
+    context.fillStyle = puzzle.solved ? "#9dffdc" : "#ffe7ad";
+    context.font = "700 9px Trebuchet MS, sans-serif";
+    context.fillText(puzzle.solved ? "REEF KEY SET" : `ABACUS ${puzzle.id + 1} · GOAL ${puzzle.target}`, puzzle.x, puzzle.y + 21);
+
+    context.strokeStyle = "#c8ac75";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(puzzle.x - 42, puzzle.y + 48);
+    context.lineTo(puzzle.x + 42, puzzle.y + 48);
+    context.stroke();
+
+    for (let bead = 0; bead < 5; bead += 1) {
+      const beadX = bead < puzzle.value
+        ? puzzle.x + 9 + bead * 10
+        : puzzle.x - 34 + (bead - puzzle.value) * 10;
+      const beadY = puzzle.y + 48;
+      const beadColor = bead < puzzle.value ? "#ffb976" : "#75d9cf";
+      const gradient = context.createRadialGradient(beadX - 2, beadY - 3, 1, beadX, beadY, 7);
+      gradient.addColorStop(0, "#fff1bd");
+      gradient.addColorStop(0.35, beadColor);
+      gradient.addColorStop(1, "#397c83");
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.arc(beadX, beadY, 6, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "#fff3c7";
+      context.lineWidth = 0.8;
+      context.stroke();
+    }
+
+    context.fillStyle = "#efffe4";
+    context.font = "700 9px Trebuchet MS, sans-serif";
+    context.fillText(puzzle.solved ? "SOLVED" : `${puzzle.value} BEADS`, puzzle.x, puzzle.y + 70);
+    context.restore();
   }
 
   function drawSunbeams() {
@@ -734,6 +1105,9 @@
 
   function draw() {
     drawBackground();
+    if (isGuidedLevel()) {
+      levels[selectedLevel].puzzles.forEach(drawAbacusPuzzle);
+    }
     pearls.forEach(drawPearl);
     drawExplorer();
 
@@ -743,10 +1117,10 @@
       context.textAlign = "center";
       context.fillStyle = "#fff0b0";
       context.font = "700 36px Trebuchet MS, sans-serif";
-      context.fillText("Reef restored!", world.width / 2, world.height / 2);
+      context.fillText(isGuidedLevel() ? "Level 1 complete!" : "Reef restored!", world.width / 2, world.height / 2);
       context.fillStyle = "#e9fbff";
       context.font = "18px Trebuchet MS, sans-serif";
-      context.fillText("Press Start over to swim again", world.width / 2, world.height / 2 + 34);
+      context.fillText(isGuidedLevel() ? "The reef gate is open. Well explored!" : "Press Start over to swim again", world.width / 2, world.height / 2 + 34);
     }
   }
 
@@ -779,12 +1153,30 @@
   window.addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("is-playing")) return;
     const key = event.key.toLowerCase();
+    if (key === "r") {
+      event.preventDefault();
+      if (!event.repeat) resetGame();
+      return;
+    }
+    if (activePuzzleId !== null) {
+      if (key === "arrowleft") adjustAbacus(-1);
+      else if (key === "arrowright") adjustAbacus(1);
+      else if (key === "e" || key === "enter") {
+        event.preventDefault();
+        if (!event.repeat) submitAbacus();
+      } else if (key === "escape") {
+        activePuzzleId = null;
+        keys.clear();
+        updateInteractionPrompt();
+      }
+      event.preventDefault();
+      return;
+    }
     if (["e", "h", "r"].includes(key)) {
       event.preventDefault();
       if (event.repeat) return;
       if (key === "e") interact();
       if (key === "h") toggleHide();
-      if (key === "r") resetGame();
       return;
     }
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {

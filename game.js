@@ -19,7 +19,20 @@
     radius: 2 + (index % 4) * 1.5,
     speed: 12 + (index % 5) * 5,
     drift: Math.sin(index * 2) * 8,
+    phase: index * 1.7,
   }));
+  const motes = Array.from({ length: 44 }, (_, index) => ({
+    x: (index * 239 + 91) % world.width,
+    y: (index * 131 + 47) % world.height,
+    size: 0.7 + (index % 3) * 0.45,
+    phase: index * 2.4,
+  }));
+  const coralBeds = [
+    { x: 82, y: 501, scale: 1.35, color: "#ff7197" },
+    { x: 242, y: 509, scale: 0.83, color: "#56e0d1" },
+    { x: 717, y: 506, scale: 1.15, color: "#ffa766" },
+    { x: 883, y: 503, scale: 1.4, color: "#bf85ff" },
+  ];
 
   let lastTime = 0;
   let elapsed = 0;
@@ -82,78 +95,283 @@
         bubble.x = Math.random() * world.width;
       }
     });
+
+    motes.forEach((mote) => {
+      mote.y -= 4 * deltaTime;
+      if (mote.y < 0) mote.y = world.height;
+    });
   }
 
   function drawBackground() {
     const water = context.createLinearGradient(0, 0, 0, world.height);
-    water.addColorStop(0, "#08789a");
-    water.addColorStop(0.55, "#075477");
-    water.addColorStop(1, "#073552");
+    water.addColorStop(0, "#31a8b5");
+    water.addColorStop(0.24, "#147e9b");
+    water.addColorStop(0.68, "#075477");
+    water.addColorStop(1, "#062f4b");
     context.fillStyle = water;
     context.fillRect(0, 0, world.width, world.height);
 
-    const light = context.createRadialGradient(420, -40, 10, 420, 40, 500);
-    light.addColorStop(0, "rgba(151, 244, 224, 0.28)");
-    light.addColorStop(1, "rgba(151, 244, 224, 0)");
-    context.fillStyle = light;
-    context.fillRect(0, 0, world.width, world.height);
+    drawSunbeams();
+    drawDistantReef();
+    drawSeafloor();
 
     bubbles.forEach((bubble) => {
+      const shimmer = 0.72 + (Math.sin(elapsed * 1.7 + bubble.phase) + 1) * 0.14;
       context.beginPath();
       context.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
-      context.fillStyle = "rgba(202, 247, 243, 0.22)";
+      context.fillStyle = `rgba(202, 247, 243, ${shimmer * 0.22})`;
       context.fill();
-      context.strokeStyle = "rgba(222, 255, 250, 0.38)";
+      context.strokeStyle = `rgba(222, 255, 250, ${shimmer * 0.42})`;
       context.stroke();
+      context.beginPath();
+      context.arc(bubble.x - bubble.radius * 0.3, bubble.y - bubble.radius * 0.3, Math.max(0.8, bubble.radius * 0.22), 0, Math.PI * 2);
+      context.fillStyle = "rgba(255, 255, 255, 0.7)";
+      context.fill();
     });
 
-    context.fillStyle = "#143e50";
-    context.beginPath();
-    context.moveTo(0, 490);
-    context.quadraticCurveTo(180, 465, 350, 500);
-    context.quadraticCurveTo(610, 535, 960, 480);
-    context.lineTo(960, 540);
-    context.lineTo(0, 540);
-    context.fill();
-    drawCoral(80, 494, 1, "#f18b86");
-    drawCoral(760, 500, 1.25, "#ffb36b");
-    drawCoral(900, 488, 0.75, "#c487cf");
-    drawSeaweed(440, 500);
+    drawMotes();
+    drawRock(22, 516, 1.5);
+    drawRock(176, 525, 0.92);
+    drawRock(680, 522, 1.05);
+    drawRock(940, 520, 1.55);
+    drawSeaweed(35, 505, 1.2, 0.2);
+    drawSeaweed(394, 506, 1.12, 1.8);
+    drawSeaweed(535, 510, 0.9, 3.2);
+    drawSeaweed(932, 506, 1.35, 0.8);
+    coralBeds.forEach((coral) => drawCoral(coral.x, coral.y, coral.scale, coral.color));
+    drawAnemone(346, 508, 15, "#50ead8", 8);
+    drawAnemone(623, 513, 18, "#ff75b5", 9);
   }
 
-  function drawCoral(x, y, scale, color) {
+  function drawSunbeams() {
     context.save();
-    context.translate(x, y);
-    context.scale(scale, scale);
-    context.strokeStyle = color;
-    context.lineWidth = 9;
-    context.lineCap = "round";
     context.beginPath();
-    context.moveTo(0, 0);
-    context.lineTo(0, -42);
-    context.moveTo(0, -18);
-    context.lineTo(-18, -36);
-    context.moveTo(0, -26);
-    context.lineTo(19, -46);
-    context.moveTo(-18, -36);
-    context.lineTo(-18, -49);
-    context.moveTo(19, -46);
-    context.lineTo(19, -58);
-    context.stroke();
+    context.rect(0, 0, world.width, world.height);
+    context.clip();
+
+    const glow = context.createRadialGradient(490, -35, 12, 490, 30, 520);
+    glow.addColorStop(0, "rgba(207, 255, 224, 0.36)");
+    glow.addColorStop(0.4, "rgba(120, 232, 220, 0.13)");
+    glow.addColorStop(1, "rgba(120, 232, 220, 0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, world.width, world.height);
+
+    for (let ray = 0; ray < 6; ray += 1) {
+      const drift = Math.sin(elapsed * 0.32 + ray * 1.6) * 25;
+      const x = 70 + ray * 175 + drift;
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x + 24, 0);
+      context.lineTo(x + 150 + ray * 8, 460);
+      context.lineTo(x - 100 + ray * 5, 460);
+      context.closePath();
+      context.fillStyle = `rgba(176, 255, 227, ${0.025 + (Math.sin(elapsed * 0.55 + ray) + 1) * 0.012})`;
+      context.fill();
+    }
+
+    context.globalAlpha = 0.1;
+    context.strokeStyle = "#c5fff0";
+    context.lineWidth = 1;
+    for (let line = 0; line < 7; line += 1) {
+      const y = 110 + line * 42;
+      context.beginPath();
+      for (let x = 0; x <= world.width; x += 16) {
+        const wave = Math.sin(x * 0.018 + elapsed * 0.7 + line) * 4;
+        if (x === 0) context.moveTo(x, y + wave);
+        else context.lineTo(x, y + wave);
+      }
+      context.stroke();
+    }
     context.restore();
   }
 
-  function drawSeaweed(x, y) {
+  function drawDistantReef() {
     context.save();
-    context.strokeStyle = "#56b58e";
-    context.lineWidth = 8;
-    context.lineCap = "round";
-    for (let strand = 0; strand < 4; strand += 1) {
-      const baseX = x + strand * 14;
+    context.fillStyle = "rgba(14, 77, 91, 0.48)";
+    context.beginPath();
+    context.moveTo(0, 448);
+    context.quadraticCurveTo(110, 406, 220, 444);
+    context.quadraticCurveTo(340, 470, 450, 432);
+    context.quadraticCurveTo(560, 400, 690, 444);
+    context.quadraticCurveTo(820, 468, 960, 422);
+    context.lineTo(960, 510);
+    context.lineTo(0, 510);
+    context.closePath();
+    context.fill();
+
+    const silhouettes = [
+      [160, 453, 1.4, "#278b89"],
+      [310, 460, 0.9, "#2c9c91"],
+      [650, 453, 1.25, "#268c89"],
+      [820, 450, 1.5, "#318e8b"],
+    ];
+    silhouettes.forEach(([x, y, scale, color]) => drawCoral(x, y, scale, color, false));
+    context.restore();
+  }
+
+  function drawSeafloor() {
+    const sand = context.createLinearGradient(0, 465, 0, world.height);
+    sand.addColorStop(0, "#b47b60");
+    sand.addColorStop(0.38, "#795b57");
+    sand.addColorStop(1, "#314553");
+    context.fillStyle = sand;
+    context.beginPath();
+    context.moveTo(0, 492);
+    context.bezierCurveTo(170, 463, 270, 507, 420, 491);
+    context.bezierCurveTo(620, 468, 740, 519, 960, 480);
+    context.lineTo(world.width, world.height);
+    context.lineTo(0, world.height);
+    context.closePath();
+    context.fill();
+
+    context.save();
+    context.globalAlpha = 0.25;
+    context.fillStyle = "#f3ca91";
+    for (let grain = 0; grain < 48; grain += 1) {
+      const x = (grain * 197 + 31) % world.width;
+      const y = 497 + ((grain * 31) % 42);
       context.beginPath();
-      context.moveTo(baseX, y);
-      context.quadraticCurveTo(baseX - 18, y - 28, baseX + 4, y - 58 - strand * 4);
+      context.ellipse(x, y, 2 + grain % 3, 1, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawMotes() {
+    motes.forEach((mote) => {
+      const alpha = 0.12 + (Math.sin(elapsed * 1.2 + mote.phase) + 1) * 0.16;
+      context.beginPath();
+      context.arc(mote.x + Math.sin(elapsed * 0.3 + mote.phase) * 5, mote.y, mote.size, 0, Math.PI * 2);
+      context.fillStyle = `rgba(221, 255, 226, ${alpha})`;
+      context.fill();
+    });
+  }
+
+  function drawRock(x, y, scale) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    const rock = context.createLinearGradient(-34, -35, 28, 8);
+    rock.addColorStop(0, "#78908a");
+    rock.addColorStop(0.38, "#425e66");
+    rock.addColorStop(1, "#243f50");
+    context.fillStyle = rock;
+    context.beginPath();
+    context.moveTo(-36, 0);
+    context.quadraticCurveTo(-48, -19, -28, -34);
+    context.quadraticCurveTo(-15, -47, 1, -35);
+    context.quadraticCurveTo(20, -44, 30, -23);
+    context.quadraticCurveTo(48, -6, 34, 3);
+    context.closePath();
+    context.fill();
+    context.globalAlpha = 0.28;
+    context.fillStyle = "#bed0a1";
+    context.beginPath();
+    context.ellipse(-11, -30, 12, 4, -0.5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawCoral(x, y, scale, color, glowing = true) {
+    context.save();
+    const sway = Math.sin(elapsed * 1.1 + x * 0.02) * 2;
+    context.translate(x + sway, y);
+    context.scale(scale, scale);
+    context.strokeStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = glowing ? 16 : 0;
+    context.globalAlpha = glowing ? 1 : 0.42;
+    context.lineWidth = glowing ? 8 : 10;
+    context.lineCap = "round";
+    const branches = [
+      [0, 0, -4, -39, -3, -75],
+      [-1, -15, -24, -35, -31, -67],
+      [-3, -34, -15, -56, -16, -91],
+      [-2, -44, 16, -57, 26, -88],
+      [-2, -24, 18, -40, 38, -57],
+      [1, -54, 2, -73, 1, -99],
+    ];
+    branches.forEach(([startX, startY, controlX, controlY, endX, endY]) => {
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.quadraticCurveTo(controlX, controlY, endX, endY);
       context.stroke();
+      context.beginPath();
+      context.arc(endX, endY, 4, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+    });
+
+    context.shadowBlur = 0;
+    if (glowing) {
+      context.globalAlpha = 0.62;
+      context.strokeStyle = "#fff2dc";
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.moveTo(-2, -12);
+      context.quadraticCurveTo(-3, -40, -4, -64);
+      context.moveTo(-5, -30);
+      context.quadraticCurveTo(-20, -45, -25, -60);
+      context.moveTo(4, -45);
+      context.quadraticCurveTo(17, -56, 22, -74);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawAnemone(x, y, size, color, tentacleCount) {
+    context.save();
+    context.translate(x, y);
+    context.strokeStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = 15;
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    for (let strand = 0; strand < tentacleCount; strand += 1) {
+      const angle = Math.PI + (strand / (tentacleCount - 1)) * Math.PI;
+      const sway = Math.sin(elapsed * 2 + strand) * 3;
+      const endX = Math.cos(angle) * size + sway;
+      const endY = Math.sin(angle) * size;
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.quadraticCurveTo(endX * 0.4 + sway, endY * 0.6, endX, endY);
+      context.stroke();
+    }
+    context.beginPath();
+    context.arc(0, 0, 4, 0, Math.PI * 2);
+    context.fillStyle = "#fff2c2";
+    context.fill();
+    context.restore();
+  }
+
+  function drawSeaweed(x, y, scale, phase) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    for (let strand = 0; strand < 5; strand += 1) {
+      const baseX = strand * 10 - 18;
+      const height = 50 + (strand % 3) * 12;
+      const sway = Math.sin(elapsed * 1.5 + phase + strand * 0.7) * (8 + strand * 1.5);
+      const green = strand % 2 ? "#49b98f" : "#72d69f";
+      context.strokeStyle = green;
+      context.lineWidth = 5 + strand % 2;
+      context.lineCap = "round";
+      context.shadowColor = "#42dbb0";
+      context.shadowBlur = 7;
+      context.beginPath();
+      context.moveTo(baseX, 0);
+      context.quadraticCurveTo(baseX - sway, -height * 0.45, baseX + sway, -height);
+      context.stroke();
+
+      for (let leaf = 1; leaf <= 3; leaf += 1) {
+        const leafY = -height * (leaf / 4);
+        const leafX = baseX + sway * (leaf / 4);
+        const direction = leaf % 2 ? -1 : 1;
+        context.beginPath();
+        context.ellipse(leafX + direction * 8, leafY - 5, 10, 3.5, direction * -0.45, 0, Math.PI * 2);
+        context.fillStyle = green;
+        context.fill();
+      }
     }
     context.restore();
   }

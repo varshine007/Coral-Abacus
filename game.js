@@ -60,6 +60,10 @@
         { x: 615, top: 280, bottom: 350 },
         { x: 835, top: 280, bottom: 482 },
       ],
+      puzzles: [
+        { id: 0, x: 420, y: 170, addends: [18, 16], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 720, y: 75, addends: [24, 23], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+      ],
       hidingSpots: [
         { x: 276, y: 442, radius: 62 },
         { x: 510, y: 373, radius: 64 },
@@ -76,7 +80,42 @@
       checkpoints: [[56, 450], [375, 397], [615, 327], [835, 450]],
       exit: { x: 918, y: 448 },
     },
-    { title: "Moonlit cove", pearls: [[190, 350], [500, 165], [790, 340]] },
+    {
+      title: "Moonlit cove",
+      spawn: [56, 450],
+      pearls: [[165, 385], [490, 245], [820, 335]],
+      platforms: [
+        { x: 110, y: 420, width: 200 },
+        { x: 225, y: 345, width: 135 },
+        { x: 365, y: 350, width: 205 },
+        { x: 520, y: 270, width: 135 },
+        { x: 635, y: 290, width: 185 },
+        { x: 790, y: 390, width: 145 },
+      ],
+      ladders: [
+        { x: 160, top: 420, bottom: 482 },
+        { x: 255, top: 345, bottom: 420 },
+        { x: 415, top: 350, bottom: 420 },
+        { x: 560, top: 270, bottom: 350 },
+        { x: 690, top: 290, bottom: 350 },
+        { x: 805, top: 290, bottom: 482 },
+      ],
+      sections: [
+        { label: "MOONPOOL ARCHIVE", x: 145, y: 408 },
+        { label: "DRIFT GARDEN", x: 405, y: 338 },
+        { label: "MOONLIT GATE", x: 670, y: 278 },
+      ],
+      currents: [
+        { x: 305, y: 350, width: 65, height: 85, dx: 1, dy: -0.12, strength: 76, phase: 0.4 },
+        { x: 570, y: 265, width: 70, height: 100, dx: 1, dy: 0.1, strength: 88, phase: 1.8 },
+      ],
+      puzzles: [
+        { id: 0, x: 230, y: 185, addends: [17, 25], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 470, y: 110, addends: [28, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 735, y: 85, addends: [36, 26], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+      ],
+      exit: { x: 918, y: 448 },
+    },
   ];
   let selectedLevel = 0;
   let activePuzzleId = null;
@@ -192,7 +231,9 @@
     objective.textContent = finished
       ? level.exit ? `${level.title} complete! The exit is open.` : "The reef is glowing again. Lovely swimming!"
       : level.puzzles
-        ? "Find the pearls, solve both abaci, then reach the exit."
+        ? level.tideBarriers
+          ? `Find all pearls, solve ${level.puzzles.length} abaci, hide from sentries, and cross the tide gates.`
+          : `Find all pearls, solve ${level.puzzles.length} abaci, then reach the exit.`
         : level.tideBarriers
           ? "Gather pearls, move quietly or hide from sentries, and cross the tide gates."
           : `${level.title}: find the three hidden pearls.`;
@@ -258,6 +299,17 @@
     ) || null;
   }
 
+  function nearbyOceanCurrent() {
+    const currents = levels[selectedLevel].currents;
+    if (!currents) return null;
+    return currents.find((current) =>
+      player.x >= current.x
+      && player.x <= current.x + current.width
+      && player.y >= current.y
+      && player.y <= current.y + current.height,
+    ) || null;
+  }
+
   function nearestPuzzle() {
     if (!isGuidedLevel()) return null;
     let nearest = null;
@@ -293,6 +345,7 @@
     const nearbyPuzzle = nearestPuzzle();
     const nearbyEnemy = nearestEnemy();
     const tideBarrier = nearbyTideBarrier();
+    const oceanCurrent = nearbyOceanCurrent();
     const level = levels[selectedLevel];
     const nearExit = level.exit
       && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62;
@@ -326,6 +379,8 @@
       message = "Robotic fish patrol nearby · hide with H";
     } else if (tideBarrier) {
       message = "Tide is calm · pass through the opening";
+    } else if (oceanCurrent) {
+      message = "Ocean current · swim against the flow to hold position";
     } else if (isNearKelp() && isNearCover()) {
       message = "W · climb the kelp · H · hide in cover";
     } else if (isNearKelp()) {
@@ -525,6 +580,27 @@
     noiseSourceY = player.y;
   }
 
+  function applyOceanCurrents(deltaTime) {
+    const currents = levels[selectedLevel].currents;
+    if (!currents || player.isHidden || movementState === "crouching") return;
+    const resistance = movementState === "climbing" ? 0.45 : movementState === "walking" ? 0.7 : 1;
+
+    currents.forEach((current) => {
+      if (
+        player.x < current.x
+        || player.x > current.x + current.width
+        || player.y < current.y
+        || player.y > current.y + current.height
+      ) return;
+
+      const directionLength = Math.hypot(current.dx, current.dy) || 1;
+      const pulse = 0.85 + (Math.sin(hazardTime * 2.2 + current.phase) + 1) * 0.075;
+      const force = current.strength * pulse * resistance * deltaTime;
+      player.x += (current.dx / directionLength) * force;
+      player.y += (current.dy / directionLength) * force;
+    });
+  }
+
   function moveEnemyToward(enemy, x, y, speed, deltaTime) {
     const dx = x - enemy.x;
     const dy = y - enemy.y;
@@ -684,6 +760,7 @@
           : "idle";
     }
 
+    applyOceanCurrents(deltaTime);
     player.x = Math.max(player.radius, Math.min(world.width - player.radius, player.x));
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
     const movedDistance = Math.hypot(player.x - previousPosition.x, player.y - previousPosition.y);
@@ -745,8 +822,9 @@
     coralBeds.forEach((coral) => drawCoral(coral.x, coral.y, coral.scale, coral.color));
     drawAnemone(346, 508, 15, "#50ead8", 8);
     drawAnemone(623, 513, 18, "#ff75b5", 9);
-    if (isGuidedLevel()) drawLevelOne();
+    if (selectedLevel === 0) drawLevelOne();
     else if (selectedLevel === 1) drawLevelTwo();
+    else drawLevelThree();
   }
 
   function drawLevelOne() {
@@ -834,6 +912,88 @@
     level.tideBarriers.forEach(drawTideBarrier);
     drawEntrance(level.spawn[0], level.spawn[1]);
     drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawLevelThree() {
+    const level = levels[2];
+    const route = [
+      [56, 455], [160, 455], [160, 420], [300, 420], [255, 345],
+      [350, 345], [415, 350], [520, 350], [560, 270], [635, 270],
+      [690, 290], [790, 290], [805, 390], [918, 448],
+    ];
+
+    context.save();
+    context.fillStyle = "rgba(25, 16, 75, 0.24)";
+    context.fillRect(0, 0, world.width, world.height);
+    context.beginPath();
+    route.forEach(([x, y], index) => {
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.setLineDash([4, 10]);
+    context.strokeStyle = "rgba(183, 170, 255, 0.76)";
+    context.lineWidth = 3;
+    context.shadowColor = "#b5a6ff";
+    context.shadowBlur = 12;
+    context.stroke();
+    context.restore();
+
+    level.currents.forEach(drawOceanCurrent);
+    level.platforms.forEach((platform, index) => drawTwilightPlatform(platform, index + 1));
+    level.ladders.forEach((ladder) => drawLadder(ladder, "#c0adff"));
+
+    context.save();
+    context.textAlign = "center";
+    context.font = "700 9px Trebuchet MS, sans-serif";
+    context.fillStyle = "rgba(228, 224, 255, 0.88)";
+    level.sections.forEach((section) => context.fillText(section.label, section.x, section.y));
+    context.restore();
+
+    drawEntrance(level.spawn[0], level.spawn[1]);
+    drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawOceanCurrent(current, index) {
+    const tint = index % 2 ? "#b49aff" : "#71e5ee";
+    context.save();
+    context.globalAlpha = 0.14;
+    context.fillStyle = tint;
+    context.strokeStyle = tint;
+    context.lineWidth = 1.5;
+    context.shadowColor = tint;
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.roundRect(current.x, current.y, current.width, current.height, 18);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+    context.globalAlpha = 0.8;
+
+    const angle = Math.atan2(current.dy, current.dx);
+    for (let lane = 0; lane < 3; lane += 1) {
+      const progress = (hazardTime * 42 + lane * 27 + current.phase * 18) % (current.width - 16);
+      const x = current.x + 8 + progress;
+      const y = current.y + current.height * (lane + 1) / 4
+        + Math.sin(hazardTime * 2.4 + lane + current.phase) * 4;
+      context.save();
+      context.translate(x, y);
+      context.rotate(angle);
+      context.beginPath();
+      context.moveTo(-5, -4);
+      context.lineTo(1, 0);
+      context.lineTo(-5, 4);
+      context.moveTo(-1, -4);
+      context.lineTo(5, 0);
+      context.lineTo(-1, 4);
+      context.stroke();
+      context.restore();
+    }
+
+    context.globalAlpha = 0.7;
+    context.textAlign = "center";
+    context.font = "700 7px Trebuchet MS, sans-serif";
+    context.fillText("FLOW", current.x + current.width / 2, current.y + current.height - 5);
+    context.restore();
   }
 
   function drawTwilightPlatform(platform, index) {
@@ -1740,11 +1900,7 @@
       context.textAlign = "center";
       context.fillStyle = "#fff0b0";
       context.font = "700 36px Trebuchet MS, sans-serif";
-      const completionTitle = isGuidedLevel()
-        ? "Level 1 complete!"
-        : selectedLevel === 1
-          ? "Level 2 complete!"
-          : "Reef restored!";
+      const completionTitle = `Level ${selectedLevel + 1} complete!`;
       context.fillText(completionTitle, world.width / 2, world.height / 2);
       context.fillStyle = "#e9fbff";
       context.font = "18px Trebuchet MS, sans-serif";

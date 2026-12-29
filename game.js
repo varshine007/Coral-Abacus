@@ -55,6 +55,9 @@
   const audioStatus = document.querySelector("#audio-status");
 
   const world = { width: 960, height: 540 };
+  const abacusBoard = { width: 190, height: 142 };
+  const enemyAbacusHorizontalClearance = 35;
+  const enemyAbacusVerticalClearance = 60;
   let waterGradient;
   let sunbeamGlow;
   let seafloorLayer;
@@ -230,8 +233,8 @@
         { id: 2, x: 740, y: 65, addends: [41, 18], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       enemies: [
-        { x: 215, startX: 215, y: 382, baseY: 382, minX: 145, maxX: 250, speed: 44, direction: 1, startDirection: 1, visionRange: 100, viewAngle: 0.28, scanSweep: 0.35, chaseSpeed: 110, searchSpeed: 70, searchDuration: 2.8, hearingRange: 220, noiseThreshold: 0.28, investigateSpeed: 82, investigateDuration: 3.4, phase: 0.5 },
-        { x: 660, startX: 660, y: 252, baseY: 252, minX: 630, maxX: 760, speed: 60, direction: 1, startDirection: 1, visionRange: 135, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 138, searchSpeed: 82, searchDuration: 2.8, hearingRange: 150, noiseThreshold: 0.25, investigateSpeed: 96, investigateDuration: 3.6, phase: 1.8 },
+        { x: 215, startX: 215, y: 400, baseY: 400, minX: 145, maxX: 250, speed: 44, direction: 1, startDirection: 1, visionRange: 100, viewAngle: 0.28, scanSweep: 0.35, chaseSpeed: 110, searchSpeed: 70, searchDuration: 2.8, hearingRange: 220, noiseThreshold: 0.28, investigateSpeed: 82, investigateDuration: 3.4, phase: 0.5 },
+        { x: 660, startX: 660, y: 285, baseY: 285, minX: 630, maxX: 760, speed: 60, direction: 1, startDirection: 1, visionRange: 135, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 138, searchSpeed: 82, searchDuration: 2.8, hearingRange: 150, noiseThreshold: 0.25, investigateSpeed: 96, investigateDuration: 3.6, phase: 1.8 },
         { x: 840, startX: 840, y: 360, baseY: 360, minX: 790, maxX: 900, speed: 52, direction: 1, startDirection: 1, visionRange: 145, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 132, searchSpeed: 78, searchDuration: 2.6, hearingRange: 260, noiseThreshold: 0.25, investigateSpeed: 92, investigateDuration: 3.3, phase: 2.6 },
       ],
       hazards: [
@@ -1747,6 +1750,44 @@
     if (dx !== 0) enemy.direction = Math.sign(dx);
   }
 
+  function keepEnemyAwayFromAbaci(enemy, level) {
+    const horizontalClearance = abacusBoard.width / 2 + enemyAbacusHorizontalClearance;
+    const zones = (level.puzzles || []).map((puzzle) => ({
+      left: puzzle.x - horizontalClearance,
+      right: puzzle.x + horizontalClearance,
+      top: puzzle.y - enemyAbacusVerticalClearance,
+      bottom: puzzle.y + abacusBoard.height + enemyAbacusVerticalClearance,
+    }));
+    const contains = (zone, x, y) => x > zone.left && x < zone.right && y > zone.top && y < zone.bottom;
+    if (!zones.some((zone) => contains(zone, enemy.x, enemy.y))) return;
+
+    const candidates = [];
+    const xEdges = zones.flatMap((zone) => [zone.left, zone.right]);
+    const yEdges = zones.flatMap((zone) => [zone.top, zone.bottom]);
+    for (const zone of zones) {
+      candidates.push(
+        { x: zone.left, y: Math.max(zone.top, Math.min(enemy.y, zone.bottom)) },
+        { x: zone.right, y: Math.max(zone.top, Math.min(enemy.y, zone.bottom)) },
+        { x: Math.max(zone.left, Math.min(enemy.x, zone.right)), y: zone.top },
+        { x: Math.max(zone.left, Math.min(enemy.x, zone.right)), y: zone.bottom },
+      );
+    }
+    for (const x of xEdges) {
+      for (const y of yEdges) candidates.push({ x, y });
+    }
+
+    const safeCandidates = candidates.filter((candidate) =>
+      !zones.some((zone) => contains(zone, candidate.x, candidate.y)),
+    );
+    if (safeCandidates.length === 0) return;
+    const nearest = safeCandidates.reduce((best, candidate) => {
+      const distance = (candidate.x - enemy.x) ** 2 + (candidate.y - enemy.y) ** 2;
+      return distance < best.distance ? { ...candidate, distance } : best;
+    }, { x: 0, y: 0, distance: Infinity });
+    enemy.x = nearest.x;
+    enemy.y = nearest.y;
+  }
+
   function updateLevelHazards(deltaTime, previousPosition) {
     const level = levels[selectedLevel];
     const previousEnemyPositions = (level.enemies || []).map((enemy) => ({
@@ -1766,6 +1807,7 @@
         enemy.scanAngle = Math.sin(hazardTime * 1.8 + enemy.phase) * enemy.scanSweep;
       }
 
+      keepEnemyAwayFromAbaci(enemy, level);
       const seesPlayer = hazardTime >= playerSafeUntil && !player.isHidden && enemyCanSeePlayer(enemy);
       const hearsPlayer = hazardTime >= playerSafeUntil && enemyCanHearPlayer(enemy);
       if (seesPlayer) {
@@ -1816,6 +1858,7 @@
           enemy.y = enemy.baseY;
         }
       }
+      keepEnemyAwayFromAbaci(enemy, level);
     });
 
     for (const barrier of level.tideBarriers || []) {
@@ -1922,6 +1965,8 @@
     }
     if (activePuzzleId !== null) {
       movementState = "idle";
+      playerNoise = Math.max(0, playerNoise - deltaTime);
+      updateStealthStatus();
       updateInteractionPrompt();
       return;
     }
@@ -2842,8 +2887,8 @@
   }
 
   function drawAbacusPuzzle(puzzle) {
-    const width = 190;
-    const height = 142;
+    const width = abacusBoard.width;
+    const height = abacusBoard.height;
     const left = puzzle.x - width / 2;
     const frame = context.createLinearGradient(left, puzzle.y, left + width, puzzle.y + height);
     frame.addColorStop(0, "#e1bd80");

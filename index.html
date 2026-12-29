@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#062d4d">
+    <title>Coral Abacus</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <div>
+          <p class="eyebrow">A little underwater adventure</p>
+          <h1>Coral <span>Abacus</span></h1>
+        </div>
+        <p class="objective" id="objective" aria-live="polite">
+          Find the three pearls hidden in the reef.
+        </p>
+      </header>
+
+      <section class="game-frame" aria-label="Coral Abacus game">
+        <canvas
+          id="game"
+          width="960"
+          height="540"
+          aria-label="Underwater game. Move with the arrow keys or WASD and collect the pearls."
+          role="img"
+        >
+          Your browser does not support the HTML canvas element.
+        </canvas>
+        <div class="game-hud" aria-hidden="true">
+          <span class="pearl-icon">✦</span>
+          <span id="pearl-count">0 / 3 pearls</span>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <p>Swim with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</p>
+        <button id="restart" type="button">Start over</button>
+      </footer>
+    </main>
+  </body>
+</html>

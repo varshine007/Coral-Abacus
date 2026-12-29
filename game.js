@@ -69,8 +69,8 @@
         { x: 560, top: 260, bottom: 430, width: 26, period: 8, openDuration: 3.6, phase: 1.1 },
       ],
       enemies: [
-        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, phase: 0 },
-        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, phase: 1.7 },
+        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 180, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 118, searchSpeed: 72, searchDuration: 2.4, phase: 0 },
+        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 190, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 122, searchSpeed: 76, searchDuration: 2.6, phase: 1.7 },
       ],
       checkpoints: [[56, 450], [375, 397], [615, 327], [835, 450]],
       exit: { x: 918, y: 448 },
@@ -81,6 +81,7 @@
   let activePuzzleId = null;
   let lastCheckpoint = [...(levels[selectedLevel].spawn || [120, 270])];
   let hazardTime = 0;
+  let playerSafeUntil = 0;
   let alertMessage = "";
   let alertExpiresAt = 0;
   const pearls = levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false }));
@@ -136,6 +137,7 @@
     facing = 1;
     activePuzzleId = null;
     hazardTime = 0;
+    playerSafeUntil = 0;
     lastCheckpoint = [...spawn];
     alertMessage = "";
     alertExpiresAt = 0;
@@ -154,6 +156,11 @@
         enemy.x = enemy.startX;
         enemy.y = enemy.baseY;
         enemy.direction = enemy.startDirection;
+        enemy.state = "patrol";
+        enemy.scanAngle = 0;
+        enemy.lastKnownX = enemy.x;
+        enemy.lastKnownY = enemy.y;
+        enemy.searchUntil = 0;
       });
     });
     pearls.splice(
@@ -271,6 +278,8 @@
       message = exitIsOpen() ? "E · enter the exit gate" : exitLockedMessage();
     } else if (exitIsOpen()) {
       message = "Exit open · follow the lantern path to leave";
+    } else if (nearbyEnemy && nearbyEnemy.enemy.state === "chase") {
+      message = "A robotic fish is chasing you · hide or swim away";
     } else if (tideBarrier && !isTideBarrierOpen(tideBarrier)) {
       message = "Tide barrier is surging · wait for the gap";
     } else if (nearbyEnemy && nearbyEnemy.distance < 100 && !player.isHidden) {
@@ -438,17 +447,70 @@
     return Boolean(nearLevelCover || nearSeafloorCover);
   }
 
+  function enemyCanSeePlayer(enemy) {
+    const dx = (player.x - enemy.x) * enemy.direction;
+    const dy = player.y - enemy.y;
+    if (Math.hypot(dx, dy) > enemy.visionRange) return false;
+    const viewOffset = Math.atan2(dy, dx) - enemy.scanAngle;
+    const angleDifference = Math.atan2(Math.sin(viewOffset), Math.cos(viewOffset));
+    return Math.abs(angleDifference) <= enemy.viewAngle;
+  }
+
+  function moveEnemyToward(enemy, x, y, speed, deltaTime) {
+    const dx = x - enemy.x;
+    const dy = y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) return;
+    const travel = Math.min(distance, speed * deltaTime);
+    enemy.x += (dx / distance) * travel;
+    enemy.y += (dy / distance) * travel;
+    if (dx !== 0) enemy.direction = Math.sign(dx);
+  }
+
   function updateLevelTwo(deltaTime, previousPosition) {
     const level = levels[selectedLevel];
     if (!level.enemies) return;
 
     level.enemies.forEach((enemy) => {
-      enemy.x += enemy.direction * enemy.speed * deltaTime;
-      if (enemy.x < enemy.minX || enemy.x > enemy.maxX) {
-        enemy.x = Math.max(enemy.minX, Math.min(enemy.maxX, enemy.x));
-        enemy.direction *= -1;
+      if (enemy.state === "patrol") {
+        enemy.x += enemy.direction * enemy.speed * deltaTime;
+        if (enemy.x < enemy.minX || enemy.x > enemy.maxX) {
+          enemy.x = Math.max(enemy.minX, Math.min(enemy.maxX, enemy.x));
+          enemy.direction *= -1;
+        }
+        enemy.y = enemy.baseY + Math.sin(hazardTime * 2 + enemy.phase) * 4;
+        enemy.scanAngle = Math.sin(hazardTime * 1.8 + enemy.phase) * enemy.scanSweep;
       }
-      enemy.y = enemy.baseY + Math.sin(hazardTime * 2 + enemy.phase) * 4;
+
+      const seesPlayer = hazardTime >= playerSafeUntil && !player.isHidden && enemyCanSeePlayer(enemy);
+      if (seesPlayer) {
+        if (enemy.state !== "chase") {
+          alertMessage = "A robotic fish spotted you · hide or swim away";
+          alertExpiresAt = hazardTime + 1.5;
+        }
+        enemy.state = "chase";
+        enemy.lastKnownX = player.x;
+        enemy.lastKnownY = player.y;
+        enemy.direction = player.x < enemy.x ? -1 : 1;
+        enemy.scanAngle = Math.atan2(player.y - enemy.y, Math.abs(player.x - enemy.x));
+      } else if (enemy.state === "chase") {
+        enemy.state = "search";
+        enemy.searchUntil = hazardTime + enemy.searchDuration;
+      }
+
+      if (enemy.state === "chase") {
+        moveEnemyToward(enemy, player.x, player.y, enemy.chaseSpeed, deltaTime);
+      } else if (enemy.state === "search") {
+        enemy.direction = enemy.lastKnownX < enemy.x ? -1 : 1;
+        const searchHeading = Math.atan2(enemy.lastKnownY - enemy.y, Math.abs(enemy.lastKnownX - enemy.x));
+        enemy.scanAngle = searchHeading + Math.sin(hazardTime * 3.1 + enemy.phase) * 0.55;
+        moveEnemyToward(enemy, enemy.lastKnownX, enemy.lastKnownY, enemy.searchSpeed, deltaTime);
+        if (hazardTime >= enemy.searchUntil) {
+          enemy.state = "patrol";
+          enemy.x = Math.max(enemy.minX, Math.min(enemy.maxX, enemy.x));
+          enemy.y = enemy.baseY;
+        }
+      }
     });
 
     for (const barrier of level.tideBarriers) {
@@ -472,16 +534,22 @@
       });
     }
 
-    if (!player.isHidden) {
-      const patrol = nearestEnemy();
-      if (patrol && patrol.distance < 30) {
-        player.x = lastCheckpoint[0];
-        player.y = lastCheckpoint[1];
-        movementState = "idle";
-        keys.clear();
-        alertMessage = "A robotic fish spotted you · returned to the last marker";
-        alertExpiresAt = hazardTime + 2.5;
-      }
+    const caughtBySentry = hazardTime >= playerSafeUntil && !player.isHidden && level.enemies.some((enemy) =>
+      Math.hypot(player.x - enemy.x, player.y - enemy.y) < 30,
+    );
+    if (caughtBySentry) {
+      level.enemies.forEach((enemy) => {
+        if (enemy.state !== "chase") return;
+        enemy.state = "search";
+        enemy.searchUntil = hazardTime + enemy.searchDuration;
+      });
+      player.x = lastCheckpoint[0];
+      player.y = lastCheckpoint[1];
+      movementState = "idle";
+      keys.clear();
+      playerSafeUntil = hazardTime + 1.5;
+      alertMessage = "A robotic fish caught you · returned to the last marker";
+      alertExpiresAt = hazardTime + 2.5;
     }
   }
 
@@ -803,13 +871,18 @@
     context.translate(enemy.x, enemy.y + Math.sin(hazardTime * 3 + enemy.phase) * 2);
     context.scale(enemy.direction, 1);
 
-    context.fillStyle = "rgba(255, 74, 124, 0.1)";
+    const scanning = enemy.state === "chase" ? "#ff4a70" : enemy.state === "search" ? "#ffc66d" : "#ff648f";
+    const scanPulse = 0.8 + (Math.sin(hazardTime * 5 + enemy.phase) + 1) * 0.1;
+    context.save();
+    context.rotate(enemy.scanAngle);
+    context.globalAlpha = (enemy.state === "chase" ? 0.3 : enemy.state === "search" ? 0.19 : 0.13) * scanPulse;
+    context.fillStyle = scanning;
     context.beginPath();
-    context.moveTo(0, -5);
-    context.lineTo(82, -27);
-    context.lineTo(82, 27);
+    context.moveTo(0, 0);
+    context.arc(0, 0, enemy.visionRange, -enemy.viewAngle, enemy.viewAngle);
     context.closePath();
     context.fill();
+    context.restore();
 
     context.save();
     context.rotate(tailSwing);
@@ -860,12 +933,15 @@
     context.lineTo(1, 12);
     context.stroke();
 
-    context.shadowColor = "#ff557b";
-    context.shadowBlur = 12;
-    context.fillStyle = "#ff5277";
+    const eyePulse = 0.7 + (Math.sin(hazardTime * 12) + 1) * 0.15;
+    context.shadowColor = scanning;
+    context.shadowBlur = enemy.state === "chase" ? 18 : 12;
+    context.globalAlpha = eyePulse;
+    context.fillStyle = scanning;
     context.beginPath();
     context.arc(11, -2, 3.2, 0, Math.PI * 2);
     context.fill();
+    context.globalAlpha = 1;
     context.shadowBlur = 0;
     context.fillStyle = "#122e50";
     context.beginPath();
@@ -882,6 +958,12 @@
     context.beginPath();
     context.arc(-1, -20, 2.2, 0, Math.PI * 2);
     context.fill();
+    if (enemy.state === "chase") {
+      context.fillStyle = "#fff1bd";
+      context.font = "700 15px Trebuchet MS, sans-serif";
+      context.textAlign = "center";
+      context.fillText("!", 0, -31);
+    }
     context.restore();
   }
 

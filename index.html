@@ -10,7 +10,7 @@
   </head>
   <body>
     <main class="game-shell">
-      <header class="game-header">
+      <header class="game-header" hidden>
         <div>
           <p class="eyebrow">A little underwater adventure</p>
           <h1>Coral <span>Abacus</span></h1>
@@ -18,6 +18,7 @@
         <p class="objective" id="objective" aria-live="polite">
           Find the three pearls hidden in the reef.
         </p>
+        <button id="menu-button" class="quiet-button" type="button">Main menu</button>
       </header>
 
       <section class="game-frame" aria-label="Coral Abacus game">
@@ -30,16 +31,121 @@
         >
           Your browser does not support the HTML canvas element.
         </canvas>
-        <div class="game-hud" aria-hidden="true">
+        <div class="game-hud" id="game-hud" aria-hidden="true" hidden>
           <span class="pearl-icon">✦</span>
           <span id="pearl-count">0 / 3 pearls</span>
         </div>
+        <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
+          <div class="menu-top">
+            <div class="menu-copy">
+              <p class="eyebrow">A little underwater adventure</p>
+              <h1 id="menu-title">Coral<br><span>Abacus</span></h1>
+              <p class="menu-tagline">A brighter reef is just beneath the waves.</p>
+            </div>
+            <div class="menu-art" aria-hidden="true">
+              <span class="art-orbit orbit-one"></span>
+              <span class="art-orbit orbit-two"></span>
+              <span class="art-pearl"></span>
+              <span class="art-fish">◆</span>
+              <span class="art-spark spark-one">✦</span>
+              <span class="art-spark spark-two">✧</span>
+            </div>
+          </div>
+
+          <div class="menu-bottom">
+            <div class="level-picker">
+              <div class="section-label">
+                <span>Choose your dive</span>
+                <span class="section-hint">Pick a reef to explore</span>
+              </div>
+              <div class="level-options" role="group" aria-label="Choose a level">
+                <button class="level-card is-selected" type="button" data-level="0" aria-pressed="true">
+                  <span class="level-number">01</span>
+                  <span class="level-name">Sunlit shallows</span>
+                  <span class="level-detail">Warm & welcoming</span>
+                </button>
+                <button class="level-card" type="button" data-level="1" aria-pressed="false">
+                  <span class="level-number">02</span>
+                  <span class="level-name">Twilight garden</span>
+                  <span class="level-detail">Follow the glow</span>
+                </button>
+                <button class="level-card" type="button" data-level="2" aria-pressed="false">
+                  <span class="level-number">03</span>
+                  <span class="level-name">Moonlit cove</span>
+                  <span class="level-detail">A hidden treasure</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="menu-actions">
+              <button id="play-button" class="play-button" type="button">
+                <span class="play-icon" aria-hidden="true">▶</span>
+                <span>Play adventure</span>
+                <span class="play-arrow" aria-hidden="true">→</span>
+              </button>
+              <nav class="menu-links" aria-label="More game information">
+                <button type="button" data-dialog="how-to-play">How to play</button>
+                <span aria-hidden="true">·</span>
+                <button type="button" data-dialog="settings">Settings</button>
+                <span aria-hidden="true">·</span>
+                <button type="button" data-dialog="credits">Credits</button>
+              </nav>
+            </div>
+          </div>
+        </section>
       </section>
 
-      <footer class="game-footer">
+      <footer class="game-footer" hidden>
         <p>Swim with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</p>
         <button id="restart" type="button">Start over</button>
       </footer>
     </main>
+
+    <dialog class="info-dialog" id="how-to-play">
+      <div class="dialog-heading">
+        <p class="eyebrow">Your field guide</p>
+        <button class="dialog-close" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <h2>How to play</h2>
+      <p>Swim through the reef and gather all three glowing pearls to bring your chosen cove back to life.</p>
+      <div class="control-guide">
+        <span>Move</span>
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+      </div>
+      <p class="dialog-note">Choose a dive, then press Play adventure when you are ready.</p>
+      <button class="dialog-done" type="button">Lovely, let's go</button>
+    </dialog>
+
+    <dialog class="info-dialog" id="settings">
+      <div class="dialog-heading">
+        <p class="eyebrow">Make it yours</p>
+        <button class="dialog-close" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <h2>Settings</h2>
+      <p>Settle into the pace that feels right for you.</p>
+      <label class="setting-row" for="reduce-motion">
+        <span>
+          <strong>Reduce motion</strong>
+          <small>Still the drifting bubbles and gentle sway.</small>
+        </span>
+        <input id="reduce-motion" type="checkbox">
+      </label>
+      <button class="dialog-done" type="button">Done</button>
+    </dialog>
+
+    <dialog class="info-dialog" id="credits">
+      <div class="dialog-heading">
+        <p class="eyebrow">A note from the deep</p>
+        <button class="dialog-close" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <h2>Credits</h2>
+      <p>Coral Abacus is a little original reef adventure, made for curious explorers.</p>
+      <div class="credit-card">
+        <span class="credit-star" aria-hidden="true">✦</span>
+        <span><strong>Coral Abacus</strong><small>Designed and built with HTML, CSS & Canvas</small></span>
+      </div>
+      <p class="dialog-note">Thanks for taking care of the reef.</p>
+      <button class="dialog-done" type="button">Back to the reef</button>
+    </dialog>
   </body>
 </html>

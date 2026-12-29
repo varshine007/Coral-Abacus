@@ -4,15 +4,22 @@
   const pearlCount = document.querySelector("#pearl-count");
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
+  const mainMenu = document.querySelector("#main-menu");
+  const gameHeader = document.querySelector(".game-header");
+  const gameHud = document.querySelector("#game-hud");
+  const gameFooter = document.querySelector(".game-footer");
+  const reduceMotionToggle = document.querySelector("#reduce-motion");
 
   const world = { width: 960, height: 540 };
   const keys = new Set();
   const player = { x: 120, y: 270, radius: 17, speed: 220 };
-  const pearls = [
-    { x: 310, y: 180, collected: false },
-    { x: 600, y: 350, collected: false },
-    { x: 820, y: 190, collected: false },
+  const levels = [
+    { title: "Sunlit shallows", pearls: [[310, 180], [600, 350], [820, 190]] },
+    { title: "Twilight garden", pearls: [[260, 145], [515, 300], [785, 195]] },
+    { title: "Moonlit cove", pearls: [[190, 350], [500, 165], [790, 340]] },
   ];
+  let selectedLevel = 0;
+  const pearls = levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false }));
   const bubbles = Array.from({ length: 28 }, (_, index) => ({
     x: (index * 173 + 57) % world.width,
     y: (index * 97 + 31) % world.height,
@@ -37,6 +44,7 @@
   let lastTime = 0;
   let elapsed = 0;
   let finished = false;
+  let reducedMotion = false;
 
   function resizeCanvas() {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -48,9 +56,11 @@
   function resetGame() {
     player.x = 120;
     player.y = 270;
-    pearls.forEach((pearl) => {
-      pearl.collected = false;
-    });
+    pearls.splice(
+      0,
+      pearls.length,
+      ...levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false })),
+    );
     finished = false;
     updateHud();
   }
@@ -60,7 +70,37 @@
     pearlCount.textContent = `${collected} / ${pearls.length} pearls`;
     objective.textContent = finished
       ? "The reef is glowing again. Lovely swimming!"
-      : "Find the three pearls hidden in the reef.";
+      : `${levels[selectedLevel].title}: find the three hidden pearls.`;
+  }
+
+  function chooseLevel(index) {
+    if (!Number.isInteger(index) || !levels[index]) return;
+    selectedLevel = index;
+    document.querySelectorAll(".level-card").forEach((card, cardIndex) => {
+      const selected = cardIndex === selectedLevel;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", String(selected));
+    });
+    resetGame();
+  }
+
+  function startGame() {
+    keys.clear();
+    resetGame();
+    mainMenu.hidden = true;
+    gameHeader.hidden = false;
+    gameHud.hidden = false;
+    gameFooter.hidden = false;
+    document.body.classList.add("is-playing");
+  }
+
+  function returnToMenu() {
+    keys.clear();
+    mainMenu.hidden = false;
+    gameHeader.hidden = true;
+    gameHud.hidden = true;
+    gameFooter.hidden = true;
+    document.body.classList.remove("is-playing");
   }
 
   function update(deltaTime) {
@@ -87,19 +127,21 @@
       }
     });
 
-    bubbles.forEach((bubble) => {
-      bubble.y -= bubble.speed * deltaTime;
-      bubble.x += Math.sin(elapsed + bubble.y / 35) * bubble.drift * deltaTime;
-      if (bubble.y < -bubble.radius) {
-        bubble.y = world.height + bubble.radius;
-        bubble.x = Math.random() * world.width;
-      }
-    });
+    if (!reducedMotion) {
+      bubbles.forEach((bubble) => {
+        bubble.y -= bubble.speed * deltaTime;
+        bubble.x += Math.sin(elapsed + bubble.y / 35) * bubble.drift * deltaTime;
+        if (bubble.y < -bubble.radius) {
+          bubble.y = world.height + bubble.radius;
+          bubble.x = Math.random() * world.width;
+        }
+      });
 
-    motes.forEach((mote) => {
-      mote.y -= 4 * deltaTime;
-      if (mote.y < 0) mote.y = world.height;
-    });
+      motes.forEach((mote) => {
+        mote.y -= 4 * deltaTime;
+        if (mote.y < 0) mote.y = world.height;
+      });
+    }
   }
 
   function drawBackground() {
@@ -453,13 +495,31 @@
   function frame(timestamp) {
     const deltaTime = Math.min((timestamp - lastTime) / 1000 || 0, 0.05);
     lastTime = timestamp;
-    elapsed += deltaTime;
+    if (!reducedMotion) elapsed += deltaTime;
     update(deltaTime);
     draw();
     window.requestAnimationFrame(frame);
   }
 
+  document.querySelector("#play-button").addEventListener("click", startGame);
+  document.querySelector("#menu-button").addEventListener("click", returnToMenu);
+  document.querySelectorAll(".level-card").forEach((card) => {
+    card.addEventListener("click", () => chooseLevel(Number(card.dataset.level)));
+  });
+  document.querySelectorAll("[data-dialog]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelector(`#${button.dataset.dialog}`).showModal();
+    });
+  });
+  document.querySelectorAll(".dialog-close, .dialog-done").forEach((button) => {
+    button.addEventListener("click", () => button.closest("dialog").close());
+  });
+  reduceMotionToggle.addEventListener("change", () => {
+    reducedMotion = reduceMotionToggle.checked;
+  });
+
   window.addEventListener("keydown", (event) => {
+    if (!document.body.classList.contains("is-playing")) return;
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
       event.preventDefault();

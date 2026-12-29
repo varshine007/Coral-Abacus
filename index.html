@@ -93,6 +93,30 @@
           Your browser does not support the HTML canvas element.
         </canvas>
         <div class="interaction-prompt" id="interaction-prompt" aria-live="polite" aria-atomic="true" hidden></div>
+        <section class="story-screen" id="story-screen" aria-labelledby="story-title" hidden>
+          <div class="story-card">
+            <p class="story-kicker" id="story-kicker">PROLOGUE · 01 / 03</p>
+            <h2 id="story-title">When the deep current faded</h2>
+            <p class="story-copy" id="story-copy">The reef's old beacons once carried light from one living garden to the next.</p>
+            <div class="story-progress" id="story-progress" aria-label="Story progress"></div>
+            <div class="story-actions">
+              <button id="story-continue" class="play-button" type="button">Continue story <span aria-hidden="true">→</span></button>
+              <button id="story-skip" class="quiet-button" type="button">Skip prologue</button>
+            </div>
+          </div>
+        </section>
+        <section class="level-intro" id="level-intro" aria-labelledby="level-intro-title" hidden>
+          <div class="level-intro-card">
+            <p class="story-kicker" id="level-intro-number">DIVE 01 / 05</p>
+            <h2 id="level-intro-title">Sunlit shallows</h2>
+            <p id="level-intro-copy">Follow the lantern path through the reef.</p>
+            <div class="intro-objective">
+              <span>YOUR DIVE</span>
+              <strong id="level-intro-objective">Solve two gentle sums and reach the exit.</strong>
+            </div>
+            <button id="level-intro-start" class="play-button level-intro-start" type="button">Dive in <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
         <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
           <div class="menu-top">
             <div class="menu-copy">
@@ -216,6 +240,14 @@
         </span>
         <input id="reduce-motion" type="checkbox">
       </label>
+      <label class="setting-row" for="audio-enabled">
+        <span>
+          <strong>Underwater music &amp; effects</strong>
+          <small>Soft ambient music, chimes, and puzzle sounds.</small>
+        </span>
+        <input id="audio-enabled" type="checkbox" checked>
+      </label>
+      <p class="audio-status" id="audio-status" aria-live="polite">Audio starts after you begin the adventure.</p>
       <button class="dialog-done" type="button">Done</button>
     </dialog>
 

@@ -21,10 +21,56 @@
   const gameHeader = document.querySelector(".game-header");
   const gameHud = document.querySelector("#game-hud");
   const gameFooter = document.querySelector(".game-footer");
+  const storyScreen = document.querySelector("#story-screen");
+  const storyKicker = document.querySelector("#story-kicker");
+  const storyTitle = document.querySelector("#story-title");
+  const storyCopy = document.querySelector("#story-copy");
+  const storyProgress = document.querySelector("#story-progress");
+  const storyContinueButton = document.querySelector("#story-continue");
+  const storySkipButton = document.querySelector("#story-skip");
+  const levelIntro = document.querySelector("#level-intro");
+  const levelIntroNumber = document.querySelector("#level-intro-number");
+  const levelIntroTitle = document.querySelector("#level-intro-title");
+  const levelIntroCopy = document.querySelector("#level-intro-copy");
+  const levelIntroObjective = document.querySelector("#level-intro-objective");
+  const levelIntroStartButton = document.querySelector("#level-intro-start");
   const reduceMotionToggle = document.querySelector("#reduce-motion");
+  const audioEnabledToggle = document.querySelector("#audio-enabled");
+  const audioStatus = document.querySelector("#audio-status");
 
   const world = { width: 960, height: 540 };
   const keys = new Set();
+  const glowParticles = [];
+  const openingStory = [
+    {
+      title: "When the deep current faded",
+      copy: "The reef's old beacons once carried light from one living garden to the next. Then the current faltered, and the five reef paths fell quiet.",
+    },
+    {
+      title: "Five ledgers remember",
+      copy: "Across the Shallows, Twilight Garden, Moonlit Cove, and the ancient Ruins, abacus beacons hold simple sums that can guide the lost current home.",
+    },
+    {
+      title: "A heart waiting to wake",
+      copy: "A young explorer follows the lanterns toward the Coral Heart. Solve each reef's gentle sums, balance the master ledger, and let the ocean shine again.",
+    },
+  ];
+  const levelIntroductions = [
+    "Follow the lantern path over sunlit shelves. Two friendly sums open the reef gate.",
+    "Keep quiet near the sentries and watch for each tide gate's opening. Both beacons use simple sums.",
+    "Cross three connected terraces, use the currents, and light each section's abacus beacon.",
+    "Timed vents guard the ruins. Take the safe routes, find the hidden passages, and solve three small sums.",
+    "The sanctuary clock is running. Solve four no-carry sums, balance the central ledger, and awaken the heart.",
+  ];
+  let storyBeatIndex = 0;
+  let openingStorySeen = false;
+  let audioEnabled = audioEnabledToggle.checked;
+  let audioContext = null;
+  let masterGain = null;
+  let musicGain = null;
+  let effectsGain = null;
+  let musicInterval = null;
+  const ambientOscillators = [];
   const player = { x: 120, y: 270, radius: 17, speed: 220, isHidden: false };
   const seaweedBeds = [
     { x: 35, y: 505, scale: 1.2, phase: 0.2 },
@@ -49,8 +95,8 @@
         { x: 850, top: 254, bottom: 482 },
       ],
       puzzles: [
-        { id: 0, x: 230, y: 247, addends: [18, 24], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 1, x: 470, y: 177, addends: [27, 35], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 0, x: 230, y: 247, addends: [12, 24], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 470, y: 177, addends: [27, 31], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       exit: { x: 914, y: 448 },
     },
@@ -70,7 +116,7 @@
         { x: 835, top: 280, bottom: 482 },
       ],
       puzzles: [
-        { id: 0, x: 420, y: 170, addends: [18, 16], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 0, x: 420, y: 170, addends: [12, 16], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
         { id: 1, x: 720, y: 75, addends: [24, 23], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       hidingSpots: [
@@ -118,9 +164,9 @@
         { x: 570, y: 265, width: 70, height: 100, dx: 1, dy: 0.1, strength: 88, phase: 1.8 },
       ],
       puzzles: [
-        { id: 0, x: 230, y: 185, addends: [17, 25], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 1, x: 470, y: 110, addends: [28, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 2, x: 735, y: 85, addends: [36, 26], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 0, x: 230, y: 185, addends: [20, 22], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 470, y: 110, addends: [23, 22], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 735, y: 85, addends: [36, 22], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       exit: { x: 918, y: 448 },
     },
@@ -152,9 +198,9 @@
         { x: 850, y: 315, radius: 58 },
       ],
       puzzles: [
-        { id: 0, x: 220, y: 185, addends: [48, 37], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 1, x: 480, y: 105, addends: [56, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 2, x: 740, y: 65, addends: [67, 28], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 0, x: 220, y: 185, addends: [23, 14], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 480, y: 105, addends: [31, 27], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 740, y: 65, addends: [41, 18], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       enemies: [
         { x: 215, startX: 215, y: 382, baseY: 382, minX: 145, maxX: 250, speed: 44, direction: 1, startDirection: 1, visionRange: 100, viewAngle: 0.28, scanSweep: 0.35, chaseSpeed: 110, searchSpeed: 70, searchDuration: 2.8, hearingRange: 220, noiseThreshold: 0.28, investigateSpeed: 82, investigateDuration: 3.4, phase: 0.5 },
@@ -206,10 +252,10 @@
         { x: 790, top: 185, bottom: 285 },
       ],
       puzzles: [
-        { id: 0, x: 135, y: 35, addends: [47, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 1, x: 365, y: 35, addends: [56, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 2, x: 595, y: 35, addends: [69, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
-        { id: 3, x: 825, y: 35, addends: [78, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 0, x: 135, y: 35, addends: [21, 13], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 365, y: 35, addends: [32, 14], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 595, y: 35, addends: [43, 15], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 3, x: 825, y: 35, addends: [51, 28], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       masterLedger: { x: 480, y: 345, radius: 78 },
       restorationCore: { x: 480, y: 472, radius: 58 },
@@ -267,6 +313,224 @@
   let reducedMotion = false;
   let movementState = "idle";
   let facing = 1;
+
+  function initializeAudio() {
+    if (!audioEnabled) return false;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      audioEnabledToggle.checked = false;
+      audioEnabled = false;
+      audioStatus.textContent = "Audio is not supported by this browser.";
+      return false;
+    }
+
+    if (!audioContext) {
+      try {
+        audioContext = new AudioContextConstructor();
+      } catch (error) {
+        audioEnabledToggle.checked = false;
+        audioEnabled = false;
+        audioStatus.textContent = `Audio could not start: ${error.message}`;
+        return false;
+      }
+      masterGain = audioContext.createGain();
+      musicGain = audioContext.createGain();
+      effectsGain = audioContext.createGain();
+      musicGain.gain.value = 0.3;
+      effectsGain.gain.value = 0.8;
+      musicGain.connect(masterGain);
+      effectsGain.connect(masterGain);
+      masterGain.connect(audioContext.destination);
+    }
+
+    masterGain.gain.setTargetAtTime(0.55, audioContext.currentTime, 0.3);
+    startAmbientMusic();
+    audioStatus.textContent = "Ambient music and effects are on.";
+    if (audioContext.state === "suspended") {
+      audioContext.resume().then(() => {
+        if (audioEnabled) startAmbientMusic();
+      }).catch((error) => {
+        if (!audioEnabled) return;
+        audioEnabled = false;
+        audioEnabledToggle.checked = false;
+        stopAmbientMusic();
+        audioStatus.textContent = `Audio could not start: ${error.message}`;
+      });
+    }
+    return true;
+  }
+
+  function startAmbientMusic() {
+    if (!audioEnabled || !audioContext || ambientOscillators.length) return;
+    const droneGain = audioContext.createGain();
+    const drone = audioContext.createOscillator();
+    drone.type = "sine";
+    drone.frequency.value = 55;
+    droneGain.gain.value = 0.32;
+    drone.connect(droneGain);
+    droneGain.connect(musicGain);
+    drone.start();
+    ambientOscillators.push(drone);
+
+    const overtoneGain = audioContext.createGain();
+    const overtone = audioContext.createOscillator();
+    overtone.type = "sine";
+    overtone.frequency.value = 82.41;
+    overtoneGain.gain.value = 0.12;
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(musicGain);
+    overtone.start();
+    ambientOscillators.push(overtone);
+
+    const notes = [392, 523.25, 440, 587.33, 392, 493.88];
+    let noteIndex = 0;
+    const playNextNote = () => {
+      if (!audioEnabled || !audioContext || audioContext.state !== "running") return;
+      playTone(notes[noteIndex % notes.length], 0, 1.1, 0.055, musicGain, "sine");
+      noteIndex += 1;
+    };
+    playNextNote();
+    musicInterval = window.setInterval(playNextNote, 1450);
+  }
+
+  function stopAmbientMusic() {
+    if (musicInterval !== null) {
+      window.clearInterval(musicInterval);
+      musicInterval = null;
+    }
+    ambientOscillators.forEach((oscillator) => oscillator.stop());
+    ambientOscillators.length = 0;
+    if (audioContext && masterGain) {
+      masterGain.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.12);
+    }
+  }
+
+  function playTone(frequency, offset, duration, volume, destination, waveform) {
+    if (!audioContext || !destination) return;
+    const startAt = audioContext.currentTime + offset;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+    oscillator.connect(gain);
+    gain.connect(destination);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration + 0.02);
+  }
+
+  function playGameSound(name) {
+    if (!audioEnabled || !audioContext || audioContext.state !== "running") return;
+    const sounds = {
+      bead: [[660, 0, 0.07, 0.035, "sine"]],
+      page: [[520, 0, 0.13, 0.05, "sine"], [660, 0.07, 0.18, 0.04, "sine"]],
+      puzzle: [[440, 0, 0.16, 0.055, "sine"], [660, 0.09, 0.2, 0.045, "sine"]],
+      incorrect: [[260, 0, 0.18, 0.055, "triangle"], [220, 0.12, 0.2, 0.045, "triangle"]],
+      solve: [[523.25, 0, 0.2, 0.07, "sine"], [659.25, 0.1, 0.22, 0.065, "sine"], [783.99, 0.22, 0.38, 0.07, "sine"]],
+      alert: [[440, 0, 0.15, 0.05, "triangle"], [392, 0.18, 0.18, 0.045, "triangle"]],
+      start: [[392, 0, 0.22, 0.06, "sine"], [523.25, 0.12, 0.28, 0.07, "sine"]],
+      restore: [[523.25, 0, 0.28, 0.08, "sine"], [659.25, 0.13, 0.32, 0.08, "sine"], [783.99, 0.27, 0.45, 0.09, "sine"], [1046.5, 0.44, 0.7, 0.075, "sine"]],
+    };
+    (sounds[name] || []).forEach(([frequency, offset, duration, volume, waveform]) => {
+      playTone(frequency, offset, duration, volume, effectsGain, waveform);
+    });
+  }
+
+  function renderStoryBeat() {
+    const beat = openingStory[storyBeatIndex];
+    storyKicker.textContent = `PROLOGUE · ${String(storyBeatIndex + 1).padStart(2, "0")} / ${String(openingStory.length).padStart(2, "0")}`;
+    storyTitle.textContent = beat.title;
+    storyCopy.textContent = beat.copy;
+    storyProgress.replaceChildren();
+    openingStory.forEach((_, index) => {
+      const marker = document.createElement("span");
+      marker.className = index === storyBeatIndex ? "is-current" : index < storyBeatIndex ? "is-complete" : "";
+      marker.setAttribute("aria-hidden", "true");
+      storyProgress.append(marker);
+    });
+    storyContinueButton.firstChild.nodeValue = storyBeatIndex === openingStory.length - 1
+      ? "Choose your dive "
+      : "Continue story ";
+  }
+
+  function showOpeningStory() {
+    storyBeatIndex = 0;
+    renderStoryBeat();
+    storyScreen.hidden = false;
+    levelIntro.hidden = true;
+    mainMenu.hidden = true;
+    playGameSound("page");
+  }
+
+  function showLevelIntro() {
+    const level = levels[selectedLevel];
+    openingStorySeen = true;
+    storyScreen.hidden = true;
+    mainMenu.hidden = true;
+    levelIntroNumber.textContent = `DIVE ${String(selectedLevel + 1).padStart(2, "0")} / ${String(levels.length).padStart(2, "0")}`;
+    levelIntroTitle.textContent = level.title;
+    levelIntroCopy.textContent = levelIntroductions[selectedLevel];
+    levelIntroObjective.textContent = level.restorationCore
+      ? "Solve four gentle sums, balance the master ledger, and restore the coral heart."
+      : `Solve ${level.puzzles.length} gentle ${level.puzzles.length === 1 ? "abacus" : "abaci"} and reach the exit.`;
+    levelIntro.hidden = false;
+    playGameSound("page");
+  }
+
+  function spawnGlowBurst(x, y, colors) {
+    if (reducedMotion) return;
+    const palette = colors || ["#a0ffdd", "#ffe29a", "#8ce9ff"];
+    for (let index = 0; index < 36; index += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 34 + Math.random() * 100;
+      const lifetime = 0.8 + Math.random() * 0.55;
+      glowParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 1.5 + Math.random() * 2.8,
+        color: palette[index % palette.length],
+        life: lifetime,
+        lifetime,
+      });
+    }
+    if (glowParticles.length > 180) glowParticles.splice(0, glowParticles.length - 180);
+  }
+
+  function updateGlowParticles(deltaTime) {
+    for (let index = glowParticles.length - 1; index >= 0; index -= 1) {
+      const particle = glowParticles[index];
+      particle.life -= deltaTime;
+      if (particle.life <= 0) {
+        glowParticles.splice(index, 1);
+        continue;
+      }
+      particle.x += particle.vx * deltaTime;
+      particle.y += particle.vy * deltaTime;
+      particle.vy -= 14 * deltaTime;
+      particle.vx *= 1 - deltaTime * 0.35;
+      particle.vy *= 1 - deltaTime * 0.22;
+    }
+  }
+
+  function drawGlowParticles() {
+    if (!glowParticles.length) return;
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    glowParticles.forEach((particle) => {
+      context.globalAlpha = Math.max(0, particle.life / particle.lifetime);
+      context.fillStyle = particle.color;
+      context.shadowColor = particle.color;
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fill();
+    });
+    context.restore();
+  }
 
   function resizeCanvas() {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -337,12 +601,14 @@
     lastCheckpoint = [...spawn];
     alertMessage = "";
     alertExpiresAt = 0;
+    glowParticles.length = 0;
     levels.forEach((level) => {
       if (!level.puzzles) return;
       level.puzzles.forEach((puzzle) => {
         puzzle.columns.fill(0);
         puzzle.selectedColumn = puzzle.columns.length - 1;
         puzzle.solved = false;
+        puzzle.solvedAt = null;
         puzzle.feedback = "";
       });
     });
@@ -662,8 +928,11 @@
     let message;
     if (activePuzzleId !== null) {
       const puzzle = level.puzzles.find((item) => item.id === activePuzzleId);
+      const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      const targetTens = Math.floor(target / 10);
+      const targetOnes = target % 10;
       const place = puzzle.selectedColumn === puzzle.columns.length - 1 ? "ONES" : "TENS";
-      message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ${place} · ←/→ column · ↑/↓ beads · E check`;
+      message = puzzle.feedback || `Target ${target} · ${targetTens} tens + ${targetOnes} ones · ${place} · ←/→ column · ↑/↓ beads · E check`;
     } else if (timeExpired) {
       message = "Time's up · press R to restart the restoration challenge";
     } else if (finished) {
@@ -739,11 +1008,19 @@
     const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
     if (value === target) {
       puzzle.solved = true;
+      puzzle.solvedAt = elapsed;
       puzzle.feedback = "";
       activePuzzleId = null;
+      alertMessage = `Correct! ${target} verified · abacus ${puzzle.id + 1} complete`;
+      alertExpiresAt = hazardTime + 2.6;
+      spawnGlowBurst(puzzle.x, puzzle.y + 71);
+      playGameSound("solve");
       updateHud();
     } else {
-      puzzle.feedback = `Your columns read ${value}; check the carry and try again`;
+      const tens = Math.floor(target / 10);
+      const ones = target % 10;
+      puzzle.feedback = `Target ${target}: set ${tens} tens and ${ones} ones · your abacus reads ${value}`;
+      playGameSound("incorrect");
     }
     updateInteractionPrompt();
   }
@@ -752,7 +1029,9 @@
     const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
     if (!puzzle) return;
     const column = puzzle.selectedColumn;
-    puzzle.columns[column] = Math.max(0, Math.min(9, puzzle.columns[column] + amount));
+    const nextValue = Math.max(0, Math.min(9, puzzle.columns[column] + amount));
+    if (nextValue !== puzzle.columns[column]) playGameSound("bead");
+    puzzle.columns[column] = nextValue;
     puzzle.feedback = "";
     updateInteractionPrompt();
   }
@@ -760,7 +1039,9 @@
   function adjustAbacusColumn(amount) {
     const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
     if (!puzzle) return;
-    puzzle.selectedColumn = Math.max(0, Math.min(puzzle.columns.length - 1, puzzle.selectedColumn + amount));
+    const nextColumn = Math.max(0, Math.min(puzzle.columns.length - 1, puzzle.selectedColumn + amount));
+    if (nextColumn !== puzzle.selectedColumn) playGameSound("bead");
+    puzzle.selectedColumn = nextColumn;
     updateInteractionPrompt();
   }
 
@@ -805,6 +1086,7 @@
     if (puzzle && puzzle.distance < 70) {
       activePuzzleId = puzzle.puzzle.id;
       puzzle.puzzle.feedback = "";
+      playGameSound("puzzle");
       updateInteractionPrompt();
       return;
     }
@@ -816,6 +1098,8 @@
       } else {
         masterLedgerActivated = true;
         alertMessage = "Master ledger balanced · restore the coral heart!";
+        spawnGlowBurst(level.masterLedger.x, level.masterLedger.y);
+        playGameSound("solve");
         updateHud();
       }
       alertExpiresAt = hazardTime + 2.4;
@@ -826,6 +1110,8 @@
     if (level.restorationCore && nearbyRestorationCore()) {
       if (masterLedgerActivated) {
         finished = true;
+        spawnGlowBurst(level.restorationCore.x, level.restorationCore.y, ["#ffef9f", "#ff9ed8", "#a0ffdd"]);
+        playGameSound("restore");
         updateHud();
       } else {
         alertMessage = "The coral heart awaits a balanced master ledger";
@@ -838,6 +1124,8 @@
     if (level.exit && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62) {
       if (exitIsOpen()) {
         finished = true;
+        spawnGlowBurst(level.exit.x, level.exit.y);
+        playGameSound("solve");
         updateHud();
       } else {
         interactionPrompt.textContent = exitLockedMessage();
@@ -875,17 +1163,23 @@
   function startGame() {
     keys.clear();
     interactionPrompt.hidden = false;
+    storyScreen.hidden = true;
+    levelIntro.hidden = true;
     resetGame();
     mainMenu.hidden = true;
     gameHeader.hidden = false;
     gameHud.hidden = false;
     gameFooter.hidden = false;
     document.body.classList.add("is-playing");
+    spawnGlowBurst(player.x, player.y, ["#a0ffdd", "#ffe29a"]);
+    playGameSound("start");
   }
 
   function returnToMenu() {
     keys.clear();
     interactionPrompt.hidden = true;
+    storyScreen.hidden = true;
+    levelIntro.hidden = true;
     mainMenu.hidden = false;
     gameHeader.hidden = true;
     gameHud.hidden = true;
@@ -1039,6 +1333,7 @@
         if (enemy.state !== "chase") {
           alertMessage = "A robotic fish spotted you · hide or swim away";
           alertExpiresAt = hazardTime + 1.5;
+          playGameSound("alert");
         }
         enemy.state = "chase";
         enemy.lastKnownX = player.x;
@@ -1049,6 +1344,7 @@
         if (enemy.state !== "investigate") {
           alertMessage = "A sentry heard movement · it's investigating";
           alertExpiresAt = hazardTime + 1.7;
+          playGameSound("alert");
         }
         enemy.state = "investigate";
         enemy.lastKnownX = noiseSourceX;
@@ -1166,6 +1462,7 @@
       updateTimerHud();
       if (timeRemaining === 0) {
         timeExpired = true;
+        playGameSound("incorrect");
         activePuzzleId = null;
         player.isHidden = false;
         keys.clear();
@@ -2113,9 +2410,18 @@
     frame.addColorStop(0.48, "#a87551");
     frame.addColorStop(1, "#654b48");
 
+    const celebration = !reducedMotion && puzzle.solved && puzzle.solvedAt !== null
+      ? Math.max(0, 1 - (elapsed - puzzle.solvedAt) / 1.25)
+      : 0;
     context.save();
+    if (celebration > 0) {
+      const centerY = puzzle.y + height / 2;
+      context.translate(puzzle.x, centerY);
+      context.scale(1 + celebration * 0.045, 1 + celebration * 0.045);
+      context.translate(-puzzle.x, -centerY);
+    }
     context.shadowColor = puzzle.solved ? "#87ffda" : "#142f43";
-    context.shadowBlur = puzzle.solved ? 17 : 10;
+    context.shadowBlur = puzzle.solved ? 17 + celebration * 16 : 10;
     context.fillStyle = frame;
     context.beginPath();
     context.roundRect(left, puzzle.y, width, height, 8);
@@ -2137,7 +2443,7 @@
     context.fillStyle = "#f4e3ba";
     context.font = "700 11px Trebuchet MS, sans-serif";
     const sum = puzzle.addends.reduce((total, addend) => total + addend, 0);
-    context.fillText(`${puzzle.addends[0]} + ${puzzle.addends[1]} = ${puzzle.solved ? sum : "?"}`, puzzle.x, puzzle.y + 34);
+    context.fillText(`${puzzle.addends[0]} + ${puzzle.addends[1]} = ${sum}`, puzzle.x, puzzle.y + 34);
     context.fillStyle = "#a9e8d9";
     context.font = "700 9px Trebuchet MS, sans-serif";
     const displayValue = String(abacusValue(puzzle)).padStart(puzzle.columns.length, "0");
@@ -2633,6 +2939,7 @@
       levels[selectedLevel].puzzles.forEach(drawAbacusPuzzle);
     }
     (levels[selectedLevel].enemies || []).forEach(drawRoboticFish);
+    drawGlowParticles();
     drawExplorer();
 
     if (finished || timeExpired) {
@@ -2666,11 +2973,27 @@
     hazardTime += deltaTime;
     if (!reducedMotion) elapsed += deltaTime;
     update(deltaTime);
+    updateGlowParticles(deltaTime);
     draw();
     window.requestAnimationFrame(frame);
   }
 
-  document.querySelector("#play-button").addEventListener("click", startGame);
+  document.querySelector("#play-button").addEventListener("click", () => {
+    initializeAudio();
+    if (openingStorySeen) showLevelIntro();
+    else showOpeningStory();
+  });
+  storyContinueButton.addEventListener("click", () => {
+    playGameSound("page");
+    if (storyBeatIndex < openingStory.length - 1) {
+      storyBeatIndex += 1;
+      renderStoryBeat();
+    } else {
+      showLevelIntro();
+    }
+  });
+  storySkipButton.addEventListener("click", showLevelIntro);
+  levelIntroStartButton.addEventListener("click", startGame);
   document.querySelector("#menu-button").addEventListener("click", returnToMenu);
   document.querySelectorAll(".level-card").forEach((card) => {
     card.addEventListener("click", () => chooseLevel(Number(card.dataset.level)));
@@ -2685,6 +3008,17 @@
   });
   reduceMotionToggle.addEventListener("change", () => {
     reducedMotion = reduceMotionToggle.checked;
+    document.body.classList.toggle("reduce-motion", reducedMotion);
+    if (reducedMotion) glowParticles.length = 0;
+  });
+  audioEnabledToggle.addEventListener("change", () => {
+    audioEnabled = audioEnabledToggle.checked;
+    if (audioEnabled) {
+      initializeAudio();
+    } else {
+      stopAmbientMusic();
+      audioStatus.textContent = "Music and sound effects are off.";
+    }
   });
 
   window.addEventListener("keydown", (event) => {

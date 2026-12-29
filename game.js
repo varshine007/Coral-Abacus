@@ -13,6 +13,12 @@
   const world = { width: 960, height: 540 };
   const keys = new Set();
   const player = { x: 120, y: 270, radius: 17, speed: 220 };
+  const seaweedBeds = [
+    { x: 35, y: 505, scale: 1.2, phase: 0.2 },
+    { x: 394, y: 506, scale: 1.12, phase: 1.8 },
+    { x: 535, y: 510, scale: 0.9, phase: 3.2 },
+    { x: 932, y: 506, scale: 1.35, phase: 0.8 },
+  ];
   const levels = [
     { title: "Sunlit shallows", pearls: [[310, 180], [600, 350], [820, 190]] },
     { title: "Twilight garden", pearls: [[260, 145], [515, 300], [785, 195]] },
@@ -45,6 +51,8 @@
   let elapsed = 0;
   let finished = false;
   let reducedMotion = false;
+  let movementState = "idle";
+  let facing = 1;
 
   function resizeCanvas() {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -56,6 +64,8 @@
   function resetGame() {
     player.x = 120;
     player.y = 270;
+    movementState = "idle";
+    facing = 1;
     pearls.splice(
       0,
       pearls.length,
@@ -103,6 +113,12 @@
     document.body.classList.remove("is-playing");
   }
 
+  function isNearKelp() {
+    return seaweedBeds.some((bed) =>
+      Math.abs(player.x - bed.x) < 34 && player.y > bed.y - 150 && player.y < bed.y + 8,
+    );
+  }
+
   function update(deltaTime) {
     if (finished) return;
 
@@ -113,9 +129,29 @@
     if (keys.has("arrowup") || keys.has("w")) vertical -= 1;
     if (keys.has("arrowdown") || keys.has("s")) vertical += 1;
 
-    const magnitude = Math.hypot(horizontal, vertical) || 1;
-    player.x += (horizontal / magnitude) * player.speed * deltaTime;
-    player.y += (vertical / magnitude) * player.speed * deltaTime;
+    if (horizontal !== 0) facing = Math.sign(horizontal);
+    const nearSeafloor = player.y >= world.height - 110;
+    const crouching = nearSeafloor && vertical > 0;
+    const climbing = vertical < 0 && isNearKelp();
+
+    if (crouching) {
+      movementState = "crouching";
+      player.x += horizontal * player.speed * 0.42 * deltaTime;
+    } else if (climbing) {
+      movementState = "climbing";
+      player.x += horizontal * player.speed * 0.22 * deltaTime;
+      player.y += vertical * player.speed * 0.72 * deltaTime;
+    } else {
+      const magnitude = Math.hypot(horizontal, vertical) || 1;
+      player.x += (horizontal / magnitude) * player.speed * deltaTime;
+      player.y += (vertical / magnitude) * player.speed * deltaTime;
+      movementState = nearSeafloor && horizontal !== 0 && vertical === 0
+        ? "walking"
+        : horizontal !== 0 || vertical !== 0
+          ? "swimming"
+          : "idle";
+    }
+
     player.x = Math.max(player.radius, Math.min(world.width - player.radius, player.x));
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
 
@@ -176,10 +212,7 @@
     drawRock(176, 525, 0.92);
     drawRock(680, 522, 1.05);
     drawRock(940, 520, 1.55);
-    drawSeaweed(35, 505, 1.2, 0.2);
-    drawSeaweed(394, 506, 1.12, 1.8);
-    drawSeaweed(535, 510, 0.9, 3.2);
-    drawSeaweed(932, 506, 1.35, 0.8);
+    seaweedBeds.forEach((bed) => drawSeaweed(bed.x, bed.y, bed.scale, bed.phase));
     coralBeds.forEach((coral) => drawCoral(coral.x, coral.y, coral.scale, coral.color));
     drawAnemone(346, 508, 15, "#50ead8", 8);
     drawAnemone(623, 513, 18, "#ff75b5", 9);
@@ -438,46 +471,197 @@
     context.restore();
   }
 
-  function drawPlayer() {
-    const facing = keys.has("arrowleft") || keys.has("a") ? -1 : 1;
-    context.save();
-    context.translate(player.x, player.y + Math.sin(elapsed * 4) * 3);
-    context.scale(facing, 1);
+  function drawExplorer() {
+    const swimming = movementState === "swimming";
+    const walking = movementState === "walking";
+    const climbing = movementState === "climbing";
+    const crouching = movementState === "crouching";
+    const stride = Math.sin(elapsed * (walking ? 11 : 7));
+    const bob = movementState === "idle" ? Math.sin(elapsed * 2.4) * 2 : swimming ? Math.sin(elapsed * 8) * 1.5 : 0;
 
-    context.fillStyle = "#f4a66f";
+    context.save();
+    context.translate(player.x, player.y + bob + (crouching ? 4 : 0));
+    context.scale(facing * 1.35, 1.35);
+    if (swimming) context.rotate(Math.PI / 2 * facing + (keys.has("arrowup") || keys.has("w") ? -0.22 : 0));
+    if (crouching) context.rotate(0.3);
+
+    const suit = context.createLinearGradient(-10, -12, 12, 18);
+    suit.addColorStop(0, "#ffbd79");
+    suit.addColorStop(0.48, "#f18a60");
+    suit.addColorStop(1, "#bd5d58");
+
+    const drawLimb = (points, width) => {
+      context.beginPath();
+      context.moveTo(points[0], points[1]);
+      context.quadraticCurveTo(points[2], points[3], points[4], points[5]);
+      context.strokeStyle = "#c96c58";
+      context.lineWidth = width + 2;
+      context.lineCap = "round";
+      context.stroke();
+      context.strokeStyle = suit;
+      context.lineWidth = width;
+      context.stroke();
+    };
+
+    const drawBoot = (x, y, angle) => {
+      context.save();
+      context.translate(x, y);
+      context.rotate(angle);
+      context.fillStyle = "#145168";
+      context.beginPath();
+      context.moveTo(-2, -4);
+      context.lineTo(9, -5);
+      context.lineTo(17, 0);
+      context.lineTo(9, 5);
+      context.lineTo(-2, 4);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = "#79e5d5";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(2, 0);
+      context.lineTo(12, 0);
+      context.stroke();
+      context.restore();
+    };
+
+    let leftLeg;
+    let rightLeg;
+    if (climbing) {
+      leftLeg = [-2, 11, -11, 18, -14, 25];
+      rightLeg = [3, 11, 12, 17, 11, 23];
+    } else if (crouching) {
+      leftLeg = [-3, 11, -10, 15, -13, 19];
+      rightLeg = [3, 11, 11, 14, 10, 19];
+    } else if (walking) {
+      leftLeg = [-3, 11, -4 + stride * 3, 18, -7 + stride * 4, 24];
+      rightLeg = [3, 11, 4 - stride * 3, 18, 7 - stride * 4, 24];
+    } else if (swimming) {
+      leftLeg = [-2, 10, -8 + stride * 5, 15, -13 + stride * 8, 18];
+      rightLeg = [3, 10, 9 - stride * 5, 15, 14 - stride * 8, 18];
+    } else {
+      leftLeg = [-3, 11, -6, 18, -6, 23];
+      rightLeg = [3, 11, 7, 18, 7, 23];
+    }
+
+    drawLimb(leftLeg, 6);
+    drawLimb(rightLeg, 6);
+    drawBoot(leftLeg[4], leftLeg[5], swimming ? -0.35 + stride * 0.18 : -0.16);
+    drawBoot(rightLeg[4], rightLeg[5], swimming ? 0.25 - stride * 0.18 : 0.14);
+
+    context.fillStyle = "#174b5d";
     context.beginPath();
-    context.moveTo(-14, 0);
-    context.lineTo(-29, -11);
-    context.lineTo(-27, 11);
+    context.roundRect(-20, -14, 11, 27, 4);
+    context.fill();
+    context.fillStyle = "#4db5b0";
+    context.beginPath();
+    context.roundRect(-18, -11, 7, 15, 3);
+    context.fill();
+    context.strokeStyle = "#b8eee1";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(-14.5, -12);
+    context.lineTo(-14.5, 11);
+    context.stroke();
+
+    if (climbing) {
+      drawLimb([-2, -5, -9, -17, -6, -27 + Math.sin(elapsed * 7) * 2], 5);
+      drawLimb([5, -5, 13, -17, 12, -24 - Math.sin(elapsed * 7) * 2], 5);
+    } else if (swimming) {
+      drawLimb([2, -5, 12 + stride * 4, -10, 18 + stride * 6, -4], 5);
+      drawLimb([-4, -5, -12 - stride * 4, -10, -18 - stride * 6, -3], 5);
+    } else if (crouching) {
+      drawLimb([3, -5, 11, 1, 15, 6], 5);
+      drawLimb([-4, -5, -12, 0, -14, 6], 5);
+    } else if (walking) {
+      drawLimb([3, -5, 10 + stride * 3, 1, 13 + stride * 4, 8], 5);
+      drawLimb([-4, -5, -10 - stride * 3, 1, -12 - stride * 4, 7], 5);
+    } else {
+      drawLimb([3, -5, 11, -1, 12, 6], 5);
+      drawLimb([-4, -5, -11, -1, -10, 5], 5);
+    }
+
+    context.fillStyle = suit;
+    context.beginPath();
+    context.moveTo(-7, -9);
+    context.quadraticCurveTo(-1, -14, 8, -8);
+    context.lineTo(10, 10);
+    context.quadraticCurveTo(2, 16, -7, 10);
     context.closePath();
     context.fill();
+    context.strokeStyle = "#ffcf8d";
+    context.lineWidth = 1.3;
+    context.stroke();
 
-    context.fillStyle = "#73dfcf";
-    context.beginPath();
-    context.ellipse(0, 0, 21, 14, 0, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = "#b5fff0";
-    context.beginPath();
-    context.ellipse(7, -5, 6, 4, -0.4, 0, Math.PI * 2);
-    context.fill();
     context.fillStyle = "#123e56";
     context.beginPath();
-    context.arc(12, -1, 2.4, 0, Math.PI * 2);
+    context.roundRect(-5, -7, 12, 17, 3);
+    context.fill();
+    context.fillStyle = "#79e5d5";
+    context.beginPath();
+    context.roundRect(-3, -5, 8, 8, 2);
+    context.fill();
+    context.fillStyle = "#ffe49a";
+    context.beginPath();
+    context.arc(1, 5, 1.7, 0, Math.PI * 2);
     context.fill();
 
-    context.strokeStyle = "#c8fff3";
-    context.lineWidth = 3;
+    context.fillStyle = "#ffb663";
     context.beginPath();
-    context.moveTo(-4, 12);
-    context.quadraticCurveTo(3, 23, 12, 14);
+    context.roundRect(-2, -5, 6, 4, 2);
+    context.fill();
+
+    const helmet = context.createRadialGradient(8, -17, 1, 7, -16, 13);
+    helmet.addColorStop(0, "#fff0c1");
+    helmet.addColorStop(0.3, "#e5f7df");
+    helmet.addColorStop(0.7, "#7bd9d1");
+    helmet.addColorStop(1, "#276b82");
+    context.shadowColor = "#79e8dc";
+    context.shadowBlur = 9;
+    context.fillStyle = "#143f56";
+    context.beginPath();
+    context.arc(7, -16, 12, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = helmet;
+    context.beginPath();
+    context.arc(7, -16, 9.5, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#f4b77e";
+    context.beginPath();
+    context.arc(10, -15, 5.2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#173e50";
+    context.beginPath();
+    context.arc(12, -16, 1, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(255,255,255,0.8)";
+    context.beginPath();
+    context.ellipse(3, -20, 2.6, 1.2, -0.6, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#ffe69d";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(7, -16, 11, -1.05, 0.8);
     context.stroke();
+
+    if (swimming || climbing) {
+      const bubbleY = -26 - ((elapsed * 20) % 12);
+      context.globalAlpha = 0.75;
+      context.strokeStyle = "#d8fff7";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(-3, bubbleY, 2.3, 0, Math.PI * 2);
+      context.arc(2, bubbleY - 5, 1.3, 0, Math.PI * 2);
+      context.stroke();
+    }
     context.restore();
   }
 
   function draw() {
     drawBackground();
     pearls.forEach(drawPearl);
-    drawPlayer();
+    drawExplorer();
 
     if (finished) {
       context.fillStyle = "rgba(3, 32, 54, 0.55)";

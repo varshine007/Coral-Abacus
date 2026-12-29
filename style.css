@@ -247,7 +247,7 @@ canvas {
 
 .level-options {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -397,6 +397,19 @@ canvas {
 }
 
 .stealth-status[data-state="alert"] {
+  background: rgb(255 91 113 / 24%);
+  color: #ffd2d9;
+}
+
+.level-timer {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(255 190 96 / 18%);
+  color: #ffe4a8;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-timer.is-urgent {
   background: rgb(255 91 113 / 24%);
   color: #ffd2d9;
 }

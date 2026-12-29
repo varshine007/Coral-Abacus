@@ -6,6 +6,7 @@
   const restartButton = document.querySelector("#restart");
   const interactionPrompt = document.querySelector("#interaction-prompt");
   const stealthStatus = document.querySelector("#stealth-status");
+  const timerStatus = document.querySelector("#level-timer");
   const mainMenu = document.querySelector("#main-menu");
   const gameHeader = document.querySelector(".game-header");
   const gameHud = document.querySelector("#game-hud");
@@ -171,6 +172,35 @@
       checkpoints: [[52, 450], [430, 355], [600, 370], [850, 410]],
       exit: { x: 918, y: 448 },
     },
+    {
+      title: "Coral heart sanctuary",
+      timeLimit: 240,
+      spawn: [420, 445],
+      pearls: [[92, 370], [312, 230], [648, 230], [868, 370]],
+      platforms: [
+        { x: 60, y: 425, width: 220 },
+        { x: 370, y: 425, width: 220 },
+        { x: 680, y: 425, width: 220 },
+        { x: 110, y: 285, width: 220 },
+        { x: 380, y: 285, width: 200 },
+        { x: 630, y: 285, width: 220 },
+        { x: 355, y: 185, width: 250 },
+      ],
+      ladders: [
+        { x: 170, top: 285, bottom: 425 },
+        { x: 480, top: 285, bottom: 425 },
+        { x: 790, top: 285, bottom: 425 },
+        { x: 480, top: 185, bottom: 285 },
+      ],
+      puzzles: [
+        { id: 0, x: 135, y: 35, addends: [47, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 365, y: 35, addends: [56, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 595, y: 35, addends: [69, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 3, x: 825, y: 35, addends: [78, 17], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+      ],
+      masterLedger: { x: 480, y: 345, radius: 78 },
+      restorationCore: { x: 480, y: 472, radius: 58 },
+    },
   ];
   let selectedLevel = 0;
   let activePuzzleId = null;
@@ -215,6 +245,10 @@
   let lastTime = 0;
   let elapsed = 0;
   let finished = false;
+  let timeExpired = false;
+  let timeRemaining = 0;
+  let displayedTime = null;
+  let masterLedgerActivated = false;
   let reducedMotion = false;
   let movementState = "idle";
   let facing = 1;
@@ -252,6 +286,20 @@
     return nearest;
   }
 
+  function nearbyMasterLedger() {
+    const ledger = levels[selectedLevel].masterLedger;
+    return ledger && Math.hypot(player.x - ledger.x, player.y - ledger.y) <= ledger.radius
+      ? ledger
+      : null;
+  }
+
+  function nearbyRestorationCore() {
+    const core = levels[selectedLevel].restorationCore;
+    return core && Math.hypot(player.x - core.x, player.y - core.y) <= core.radius
+      ? core
+      : null;
+  }
+
   function resetGame() {
     const spawn = levels[selectedLevel].spawn || [120, 270];
     player.x = spawn[0];
@@ -261,6 +309,10 @@
     facing = 1;
     activePuzzleId = null;
     hazardTime = 0;
+    timeRemaining = levels[selectedLevel].timeLimit || 0;
+    displayedTime = null;
+    timeExpired = false;
+    masterLedgerActivated = false;
     playerSafeUntil = 0;
     playerNoise = 0;
     noiseSourceX = player.x;
@@ -303,6 +355,7 @@
       ...levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false })),
     );
     finished = false;
+    updateTimerHud();
     updateHud();
     updateStealthStatus();
     updateInteractionPrompt();
@@ -315,10 +368,18 @@
     pearlCount.textContent = level.puzzles
       ? `${collected}/${pearls.length} pearls · ${solved}/${level.puzzles.length} abaci`
       : `${collected} / ${pearls.length} pearls`;
-    if (finished) {
+    if (timeExpired) {
+      objective.textContent = "The restoration countdown ended · press R to try again.";
+    } else if (finished && level.restorationCore) {
+      objective.textContent = "The reef is restored! Your final dive is complete.";
+    } else if (finished) {
       objective.textContent = level.exit
         ? `${level.title} complete! The exit is open.`
         : "The reef is glowing again. Lovely swimming!";
+    } else if (level.masterLedger && masterLedgerActivated) {
+      objective.textContent = "Master ledger balanced · awaken the coral heart to restore the reef.";
+    } else if (level.masterLedger) {
+      objective.textContent = "Gather all four pearls, solve four abaci, and balance the central master ledger before time runs out.";
     } else if (level.puzzles && level.tideBarriers) {
       objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, hide from sentries, and cross the tide gates.`;
     } else if (level.puzzles && level.hazards) {
@@ -330,6 +391,26 @@
     } else {
       objective.textContent = `${level.title}: find the three hidden pearls.`;
     }
+  }
+
+  function updateTimerHud() {
+    const timedLevel = Boolean(levels[selectedLevel].timeLimit);
+    timerStatus.hidden = !timedLevel;
+    if (!timedLevel) {
+      timerStatus.textContent = "";
+      timerStatus.classList.remove("is-urgent");
+      displayedTime = null;
+      return;
+    }
+
+    const seconds = Math.max(0, Math.ceil(timeRemaining));
+    if (seconds !== displayedTime) {
+      const minutes = Math.floor(seconds / 60);
+      const remainder = seconds % 60;
+      timerStatus.textContent = `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+      displayedTime = seconds;
+    }
+    timerStatus.classList.toggle("is-urgent", seconds <= 30);
   }
 
   function updateStealthStatus() {
@@ -445,6 +526,8 @@
     const oceanCurrent = nearbyOceanCurrent();
     const ruinHazard = nearbyEnvironmentalHazard();
     const secretPassage = nearbySecretPassage();
+    const ledger = nearbyMasterLedger();
+    const restorationCore = nearbyRestorationCore();
     const level = levels[selectedLevel];
     const nearExit = level.exit
       && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62;
@@ -453,8 +536,24 @@
       const puzzle = level.puzzles.find((item) => item.id === activePuzzleId);
       const place = puzzle.selectedColumn === puzzle.columns.length - 1 ? "ONES" : "TENS";
       message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ${place} · ←/→ column · ↑/↓ beads · E check`;
+    } else if (timeExpired) {
+      message = "Time's up · press R to restart the restoration challenge";
     } else if (finished) {
-      message = "Exit reached · press R to explore again";
+      message = level.restorationCore
+        ? "The reef is restored · press R to replay the finale"
+        : "Exit reached · press R to explore again";
+    } else if (ledger) {
+      if (masterLedgerActivated) {
+        message = "Master ledger balanced · reach the coral heart";
+      } else {
+        const solved = level.puzzles.filter((puzzle) => puzzle.solved).length;
+        const collected = pearls.filter((pearl) => pearl.collected).length;
+        message = `E · master ledger · ${solved}/${level.puzzles.length} abaci · ${collected}/${pearls.length} pearls`;
+      }
+    } else if (restorationCore) {
+      message = masterLedgerActivated
+        ? "E · restore the reef"
+        : "Coral heart dormant · balance the master ledger first";
     } else if (secretPassage) {
       message = secretPassage.passage.discovered
         ? `${player.isHidden ? "Hidden · " : ""}E · slip through the hidden ruin passage`
@@ -550,11 +649,11 @@
   }
 
   function interact() {
+    if (timeExpired || finished) return;
     if (activePuzzleId !== null) {
       submitAbacus();
       return;
     }
-    if (finished) return;
     const level = levels[selectedLevel];
     const secretPassage = nearbySecretPassage();
     if (secretPassage) {
@@ -578,11 +677,41 @@
       return;
     }
 
-    if (player.isHidden) return;
+    if (player.isHidden && !nearbyMasterLedger() && !nearbyRestorationCore()) return;
     const puzzle = nearestPuzzle();
     if (puzzle && puzzle.distance < 70) {
       activePuzzleId = puzzle.puzzle.id;
       puzzle.puzzle.feedback = "";
+      updateInteractionPrompt();
+      return;
+    }
+
+    if (level.masterLedger && nearbyMasterLedger()) {
+      const unsolved = level.puzzles.filter((item) => !item.solved).length;
+      const uncollected = pearls.filter((pearl) => !pearl.collected).length;
+      if (unsolved || uncollected) {
+        const remaining = [];
+        if (unsolved) remaining.push(`${unsolved} abaci`);
+        if (uncollected) remaining.push(`${uncollected} pearls`);
+        alertMessage = `Ledger incomplete · ${remaining.join(" and ")} remain`;
+      } else {
+        masterLedgerActivated = true;
+        alertMessage = "Master ledger balanced · restore the coral heart!";
+        updateHud();
+      }
+      alertExpiresAt = hazardTime + 2.4;
+      updateInteractionPrompt();
+      return;
+    }
+
+    if (level.restorationCore && nearbyRestorationCore()) {
+      if (masterLedgerActivated) {
+        finished = true;
+        updateHud();
+      } else {
+        alertMessage = "The coral heart awaits a balanced master ledger";
+        alertExpiresAt = hazardTime + 2.4;
+      }
       updateInteractionPrompt();
       return;
     }
@@ -872,7 +1001,21 @@
   }
 
   function update(deltaTime) {
-    if (finished) return;
+    if (finished || timeExpired) return;
+    if (levels[selectedLevel].timeLimit && document.body.classList.contains("is-playing")) {
+      timeRemaining = Math.max(0, timeRemaining - deltaTime);
+      updateTimerHud();
+      if (timeRemaining === 0) {
+        timeExpired = true;
+        activePuzzleId = null;
+        player.isHidden = false;
+        keys.clear();
+        movementState = "idle";
+        updateHud();
+        updateInteractionPrompt();
+        return;
+      }
+    }
     if (activePuzzleId !== null) {
       movementState = "idle";
       updateInteractionPrompt();
@@ -979,7 +1122,8 @@
     if (selectedLevel === 0) drawLevelOne();
     else if (selectedLevel === 1) drawLevelTwo();
     else if (selectedLevel === 2) drawLevelThree();
-    else drawLevelFour();
+    else if (selectedLevel === 3) drawLevelFour();
+    else drawLevelFive();
   }
 
   function drawLevelOne() {
@@ -1140,6 +1284,119 @@
     level.secretPassages.forEach(drawSecretPassage);
     drawEntrance(level.spawn[0], level.spawn[1]);
     drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawLevelFive() {
+    const level = levels[4];
+    const route = [
+      [480, 480], [480, 425], [480, 345], [480, 285],
+      [170, 285], [170, 185], [365, 185], [595, 185], [790, 185],
+    ];
+
+    context.save();
+    context.fillStyle = "rgba(10, 48, 69, 0.26)";
+    context.fillRect(0, 0, world.width, world.height);
+    context.beginPath();
+    route.forEach(([x, y], index) => {
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.setLineDash([4, 10]);
+    context.strokeStyle = "rgba(143, 255, 215, 0.7)";
+    context.lineWidth = 3;
+    context.shadowColor = "#6ef2d0";
+    context.shadowBlur = 12;
+    context.stroke();
+    context.restore();
+
+    level.platforms.forEach((platform, index) => drawTwilightPlatform(platform, index + 2));
+    level.ladders.forEach((ladder) => drawLadder(ladder, "#86ead0"));
+    drawRestorationCore(level.restorationCore, masterLedgerActivated, finished);
+    drawMasterLedger(level.masterLedger, level.puzzles, masterLedgerActivated);
+  }
+
+  function drawMasterLedger(ledger, puzzles, activated) {
+    const width = 228;
+    const height = 132;
+    const left = ledger.x - width / 2;
+    const top = ledger.y - height / 2;
+    const stone = context.createLinearGradient(left, top, left + width, top + height);
+    stone.addColorStop(0, "#83d9c5");
+    stone.addColorStop(0.35, "#466e78");
+    stone.addColorStop(1, "#263e59");
+
+    context.save();
+    context.shadowColor = activated ? "#8fffd0" : "#51cbb9";
+    context.shadowBlur = activated ? 24 : 14;
+    context.fillStyle = stone;
+    context.beginPath();
+    context.roundRect(left, top, width, height, 12);
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = activated ? "#caffdc" : "#9de8d3";
+    context.lineWidth = activated ? 3 : 1.5;
+    context.stroke();
+    context.fillStyle = "#123c4d";
+    context.beginPath();
+    context.roundRect(left + 8, top + 8, width - 16, height - 16, 8);
+    context.fill();
+
+    context.textAlign = "center";
+    context.fillStyle = activated ? "#c7ffdb" : "#ffe5a7";
+    context.font = "700 11px Trebuchet MS, sans-serif";
+    context.fillText(activated ? "MASTER LEDGER · VERIFIED" : "CENTRAL MASTER LEDGER", ledger.x, top + 24);
+    puzzles.forEach((puzzle, index) => {
+      const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      const y = top + 47 + index * 16;
+      context.textAlign = "left";
+      context.fillStyle = puzzle.solved ? "#aaffd8" : "#c2dcd7";
+      context.font = "700 9px Trebuchet MS, sans-serif";
+      context.fillText(`ENTRY 0${index + 1}`, left + 24, y);
+      context.textAlign = "right";
+      context.fillText(puzzle.solved ? `${target}  OK` : "PENDING", left + width - 24, y);
+    });
+    context.restore();
+  }
+
+  function drawRestorationCore(core, ledgerBalanced, restored) {
+    const pulse = 1 + Math.sin(elapsed * 2.8) * 0.07;
+    const color = restored ? "#b6ffba" : ledgerBalanced ? "#79ffe0" : "#a8a8bb";
+    context.save();
+    context.translate(core.x, core.y);
+    context.scale(pulse, pulse);
+    const aura = context.createRadialGradient(0, 0, 4, 0, 0, 66);
+    aura.addColorStop(0, restored ? "rgba(190, 255, 178, 0.58)" : ledgerBalanced ? "rgba(109, 255, 219, 0.46)" : "rgba(109, 184, 197, 0.22)");
+    aura.addColorStop(1, "rgba(71, 214, 190, 0)");
+    context.fillStyle = aura;
+    context.beginPath();
+    context.arc(0, 0, 66, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = color;
+    context.globalAlpha = ledgerBalanced ? 0.8 : 0.4;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(0, 0, 40, 25, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.globalAlpha = 1;
+    context.shadowColor = color;
+    context.shadowBlur = ledgerBalanced ? 20 : 8;
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(0, 14);
+    context.bezierCurveTo(-43, -13, -25, -44, 0, -25);
+    context.bezierCurveTo(25, -44, 43, -13, 0, 14);
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = "#f4fff0";
+    context.beginPath();
+    context.arc(0, -10, 5, 0, Math.PI * 2);
+    context.fill();
+    context.textAlign = "center";
+    context.fillStyle = restored ? "#eaffd7" : ledgerBalanced ? "#cafff0" : "#c4d9d9";
+    context.font = "700 8px Trebuchet MS, sans-serif";
+    context.fillText(restored ? "REEF RESTORED" : ledgerBalanced ? "AWAKEN THE HEART" : "CORAL HEART", 0, 43);
+    context.restore();
   }
 
   function drawRuinPillar(pillar, index) {
@@ -2230,17 +2487,28 @@
     pearls.forEach(drawPearl);
     drawExplorer();
 
-    if (finished) {
+    if (finished || timeExpired) {
       context.fillStyle = "rgba(3, 32, 54, 0.55)";
       context.fillRect(0, 0, world.width, world.height);
       context.textAlign = "center";
-      context.fillStyle = "#fff0b0";
+      context.fillStyle = timeExpired ? "#ffb8a8" : "#b8ffd8";
       context.font = "700 36px Trebuchet MS, sans-serif";
-      const completionTitle = `Level ${selectedLevel + 1} complete!`;
+      const completionTitle = timeExpired
+        ? "TIME'S UP"
+        : levels[selectedLevel].restorationCore
+          ? "REEF RESTORED!"
+          : `Level ${selectedLevel + 1} complete!`;
       context.fillText(completionTitle, world.width / 2, world.height / 2);
       context.fillStyle = "#e9fbff";
       context.font = "18px Trebuchet MS, sans-serif";
-      context.fillText(levels[selectedLevel].exit ? "The reef gate is open. Well explored!" : "Press Start over to swim again", world.width / 2, world.height / 2 + 34);
+      const completionMessage = timeExpired
+        ? "Press R to restart the restoration challenge"
+        : levels[selectedLevel].restorationCore
+          ? "The coral heart is alive again. Thank you, explorer!"
+          : levels[selectedLevel].exit
+            ? "The reef gate is open. Well explored!"
+            : "Press Start over to swim again";
+      context.fillText(completionMessage, world.width / 2, world.height / 2 + 34);
     }
   }
 

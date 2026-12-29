@@ -71,14 +71,14 @@
         { x: 760, y: 442, radius: 64 },
       ],
       tideBarriers: [
-        { x: 325, top: 330, bottom: 482, width: 26, period: 7, openDuration: 3.3, phase: 2.4 },
-        { x: 560, top: 260, bottom: 430, width: 26, period: 8, openDuration: 3.6, phase: 1.1 },
+        { x: 325, top: 330, bottom: 482, width: 26, period: 8, openDuration: 4, warningDuration: 1, closingWarningDuration: 0.75, transitionDuration: 0.55, phase: 4 },
+        { x: 560, top: 260, bottom: 482, width: 26, period: 8, openDuration: 4, warningDuration: 1, closingWarningDuration: 0.75, transitionDuration: 0.55, phase: 0 },
       ],
       enemies: [
-        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 128, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 118, searchSpeed: 72, searchDuration: 2.4, hearingRange: 270, noiseThreshold: 0.14, investigateSpeed: 88, investigateDuration: 3.2, phase: 0 },
-        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 190, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 122, searchSpeed: 76, searchDuration: 2.6, hearingRange: 290, noiseThreshold: 0.14, investigateSpeed: 92, investigateDuration: 3.4, phase: 1.7 },
+        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 110, viewAngle: 0.3, scanSweep: 0.4, chaseSpeed: 108, searchSpeed: 72, searchDuration: 2.4, hearingRange: 230, noiseThreshold: 0.25, investigateSpeed: 88, investigateDuration: 3.2, phase: 0 },
+        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 165, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 112, searchSpeed: 76, searchDuration: 2.6, hearingRange: 210, noiseThreshold: 0.25, investigateSpeed: 92, investigateDuration: 3.4, phase: 1.7 },
       ],
-      checkpoints: [[56, 450], [375, 397], [615, 327], [835, 450]],
+      checkpoints: [[56, 450], [375, 397], [615, 450], [615, 397], [615, 327], [835, 450]],
       exit: { x: 918, y: 448 },
     },
     {
@@ -453,7 +453,69 @@
   }
 
   function isTideBarrierOpen(barrier) {
-    return ((hazardTime + barrier.phase) % barrier.period) < barrier.openDuration;
+    const state = tideBarrierTiming(barrier).state;
+    return state === "open" || state === "closing-warning";
+  }
+
+  function tideBarrierTiming(barrier) {
+    const transitionDuration = barrier.transitionDuration === undefined ? 0.55 : barrier.transitionDuration;
+    const warningDuration = barrier.warningDuration === undefined ? 1 : barrier.warningDuration;
+    const closingWarningDuration = barrier.closingWarningDuration === undefined ? 0.75 : barrier.closingWarningDuration;
+    const closedDuration = Math.max(
+      0,
+      barrier.period
+        - barrier.openDuration
+        - warningDuration
+        - closingWarningDuration
+        - transitionDuration * 2,
+    );
+    const cycle = ((hazardTime + barrier.phase) % barrier.period + barrier.period) % barrier.period;
+    if (cycle < closedDuration) {
+      return { state: "closed", progress: 0, remaining: closedDuration - cycle };
+    }
+
+    let phase = cycle - closedDuration;
+    if (phase < warningDuration) {
+      return { state: "warning", progress: 0, remaining: warningDuration - phase };
+    }
+    phase -= warningDuration;
+    if (phase < transitionDuration) {
+      return { state: "opening", progress: phase / transitionDuration, remaining: transitionDuration - phase };
+    }
+    phase -= transitionDuration;
+    if (phase < barrier.openDuration) {
+      return { state: "open", progress: 1, remaining: barrier.openDuration - phase };
+    }
+    phase -= barrier.openDuration;
+    if (phase < closingWarningDuration) {
+      return { state: "closing-warning", progress: 1, remaining: closingWarningDuration - phase };
+    }
+    phase -= closingWarningDuration;
+    if (phase < transitionDuration) {
+      return { state: "closing", progress: phase / transitionDuration, remaining: transitionDuration - phase };
+    }
+    return { state: "closed", progress: 0, remaining: 0 };
+  }
+
+  function tideBarrierPrompt(barrier) {
+    const timing = tideBarrierTiming(barrier);
+    const warningDuration = barrier.warningDuration === undefined ? 1 : barrier.warningDuration;
+    const transitionDuration = barrier.transitionDuration === undefined ? 0.55 : barrier.transitionDuration;
+    const closingWarningDuration = barrier.closingWarningDuration === undefined ? 0.75 : barrier.closingWarningDuration;
+    if (timing.state === "closed") {
+      return `Tide gate sealed · opening in ${Math.ceil(timing.remaining + warningDuration + transitionDuration)}s`;
+    }
+    if (timing.state === "warning") {
+      return `Tide warning · gate opens in ${Math.ceil(timing.remaining + transitionDuration)}s`;
+    }
+    if (timing.state === "opening") return "Tide gate opening · wait for the full gap";
+    if (timing.state === "open") {
+      return `Tide gate open · cross now (${Math.ceil(timing.remaining + closingWarningDuration)}s)`;
+    }
+    if (timing.state === "closing-warning") {
+      return `Tide gate closing soon · cross now (${Math.ceil(timing.remaining)}s)`;
+    }
+    return "Tide gate closing · wait for the next opening";
   }
 
   function isEnvironmentalHazardActive(hazard) {
@@ -575,16 +637,14 @@
       message = "A robotic fish is chasing you · hide or swim away";
     } else if (nearbyEnemy && nearbyEnemy.enemy.state === "investigate") {
       message = "A sentry heard movement · stay quiet or hide";
-    } else if (tideBarrier && !isTideBarrierOpen(tideBarrier)) {
-      message = "Tide barrier is surging · wait for the gap";
+    } else if (tideBarrier) {
+      message = tideBarrierPrompt(tideBarrier);
     } else if (ruinHazard) {
       message = isEnvironmentalHazardActive(ruinHazard)
         ? "Ruin hazard active · keep clear"
         : "Ruin hazard charging · time your crossing";
     } else if (nearbyEnemy && nearbyEnemy.distance < 100 && !player.isHidden) {
       message = "Robotic fish patrol nearby · hide with H";
-    } else if (tideBarrier) {
-      message = "Tide is calm · pass through the opening";
     } else if (oceanCurrent) {
       message = "Ocean current · swim against the flow to hold position";
     } else if (isNearKelp() && isNearCover()) {
@@ -936,14 +996,20 @@
 
     for (const barrier of level.tideBarriers || []) {
       if (isTideBarrierOpen(barrier)) continue;
-      const verticalOverlap = player.y >= barrier.top && player.y <= barrier.bottom;
-      const horizontalOverlap = Math.abs(player.x - barrier.x) < barrier.width / 2 + player.radius;
+      const sweptLeft = Math.min(previousPosition.x, player.x);
+      const sweptRight = Math.max(previousPosition.x, player.x);
+      const barrierLeft = barrier.x - barrier.width / 2 - player.radius;
+      const barrierRight = barrier.x + barrier.width / 2 + player.radius;
+      const horizontalOverlap = sweptRight >= barrierLeft && sweptLeft <= barrierRight;
+      const sweptTop = Math.min(previousPosition.y, player.y) - player.radius;
+      const sweptBottom = Math.max(previousPosition.y, player.y) + player.radius;
+      const verticalOverlap = sweptBottom >= barrier.top && sweptTop <= barrier.bottom;
       if (!verticalOverlap || !horizontalOverlap) continue;
 
       const side = previousPosition.x <= barrier.x ? -1 : 1;
       player.x = barrier.x + side * (barrier.width / 2 + player.radius + 2);
-      alertMessage = "The tide surged · wait for the barrier to open";
-      alertExpiresAt = hazardTime + 2;
+      alertMessage = tideBarrierPrompt(barrier);
+      alertExpiresAt = hazardTime + 1.8;
       break;
     }
 
@@ -1658,23 +1724,72 @@
   }
 
   function drawTideBarrier(barrier) {
-    const open = isTideBarrierOpen(barrier);
-    const color = open ? "#8de9ec" : "#ff809f";
+    const timing = tideBarrierTiming(barrier);
+    const transitionDuration = barrier.transitionDuration === undefined ? 0.55 : barrier.transitionDuration;
+    const closingWarningDuration = barrier.closingWarningDuration === undefined ? 0.75 : barrier.closingWarningDuration;
+    const smoothProgress = timing.progress * timing.progress * (3 - 2 * timing.progress);
+    const progress = timing.state === "opening"
+      ? smoothProgress
+      : timing.state === "closing"
+        ? 1 - smoothProgress
+        : timing.state === "open" || timing.state === "closing-warning"
+          ? 1
+          : 0;
+    const beamHeight = barrier.bottom - barrier.top;
+    const gapHeight = beamHeight * progress;
+    const gapTop = barrier.top + (beamHeight - gapHeight) / 2;
+    const gapBottom = gapTop + gapHeight;
+    const color = timing.state === "closed"
+      ? "#ff819b"
+      : timing.state === "warning"
+        ? "#ffd078"
+        : timing.state === "closing-warning"
+          ? "#ffc07a"
+          : timing.state === "closing"
+            ? "#ff9a9e"
+            : "#8de9dc";
+    const warning = timing.state === "warning" || timing.state === "closing-warning";
+    const blink = reducedMotion ? 1 : 0.58 + (Math.sin(hazardTime * 9) + 1) * 0.2;
+    let label = "SEALED";
+    if (timing.state === "warning") label = `OPENING IN ${Math.ceil(timing.remaining + transitionDuration)}s`;
+    else if (timing.state === "opening") label = "OPENING";
+    else if (timing.state === "open") label = `OPEN · ${Math.ceil(timing.remaining + closingWarningDuration)}s`;
+    else if (timing.state === "closing-warning") label = `CLOSES IN ${Math.ceil(timing.remaining)}s`;
+    else if (timing.state === "closing") label = "CLOSING";
+    else label = `SEALED · WARN IN ${Math.ceil(timing.remaining)}s`;
+
     context.save();
     context.lineWidth = 4;
     context.strokeStyle = "#9ebfd0";
     context.shadowColor = color;
-    context.shadowBlur = 9;
+    context.shadowBlur = warning ? 15 * blink : 9;
     context.beginPath();
-    context.moveTo(barrier.x - 15, barrier.top);
-    context.lineTo(barrier.x - 15, barrier.bottom);
-    context.moveTo(barrier.x + 15, barrier.top);
-    context.lineTo(barrier.x + 15, barrier.bottom);
+    context.moveTo(barrier.x - barrier.width / 2 - 6, barrier.top);
+    context.lineTo(barrier.x - barrier.width / 2 - 6, barrier.bottom);
+    context.moveTo(barrier.x + barrier.width / 2 + 6, barrier.top);
+    context.lineTo(barrier.x + barrier.width / 2 + 6, barrier.bottom);
     context.stroke();
     context.shadowBlur = 0;
 
-    if (open) {
-      context.globalAlpha = 0.45;
+    if (gapTop > barrier.top) {
+      const current = context.createLinearGradient(barrier.x - barrier.width / 2, 0, barrier.x + barrier.width / 2, 0);
+      current.addColorStop(0, "rgba(255, 109, 151, 0.14)");
+      current.addColorStop(0.5, `rgba(255, 153, 182, ${warning ? 0.72 * blink : 0.58})`);
+      current.addColorStop(1, "rgba(255, 109, 151, 0.14)");
+      context.fillStyle = current;
+      context.fillRect(barrier.x - barrier.width / 2, barrier.top, barrier.width, gapTop - barrier.top);
+    }
+    if (gapBottom < barrier.bottom) {
+      const current = context.createLinearGradient(barrier.x - barrier.width / 2, 0, barrier.x + barrier.width / 2, 0);
+      current.addColorStop(0, "rgba(255, 109, 151, 0.14)");
+      current.addColorStop(0.5, `rgba(255, 153, 182, ${warning ? 0.72 * blink : 0.58})`);
+      current.addColorStop(1, "rgba(255, 109, 151, 0.14)");
+      context.fillStyle = current;
+      context.fillRect(barrier.x - barrier.width / 2, gapBottom, barrier.width, barrier.bottom - gapBottom);
+    }
+
+    if (gapHeight >= beamHeight) {
+      context.globalAlpha = 0.42;
       context.setLineDash([5, 8]);
       context.strokeStyle = color;
       context.lineWidth = 2;
@@ -1687,27 +1802,31 @@
       }
       context.setLineDash([]);
     } else {
-      const current = context.createLinearGradient(barrier.x - 12, 0, barrier.x + 12, 0);
-      current.addColorStop(0, "rgba(255, 109, 151, 0.15)");
-      current.addColorStop(0.5, "rgba(255, 153, 182, 0.62)");
-      current.addColorStop(1, "rgba(255, 109, 151, 0.15)");
-      context.fillStyle = current;
-      context.fillRect(barrier.x - 12, barrier.top, 24, barrier.bottom - barrier.top);
-      context.strokeStyle = "rgba(255, 218, 234, 0.82)";
+      context.strokeStyle = warning ? `rgba(255, 240, 196, ${0.62 * blink})` : "rgba(255, 218, 234, 0.82)";
       context.lineWidth = 1.5;
       for (let y = barrier.top + 9; y < barrier.bottom; y += 18) {
+        if (y >= gapTop && y <= gapBottom) continue;
         const sway = Math.sin(hazardTime * 5 + y) * 4;
         context.beginPath();
-        context.moveTo(barrier.x - 8, y);
+        context.moveTo(barrier.x - barrier.width / 2 + 4, y);
         context.quadraticCurveTo(barrier.x + sway, y + 6, barrier.x + 8, y);
         context.stroke();
       }
     }
 
+    context.globalAlpha = warning ? blink : 1;
+    context.fillStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = warning ? 14 : 8;
+    context.beginPath();
+    context.arc(barrier.x - barrier.width / 2 - 6, barrier.top + 7, warning ? 4 : 2.5, 0, Math.PI * 2);
+    context.arc(barrier.x + barrier.width / 2 + 6, barrier.top + 7, warning ? 4 : 2.5, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
     context.fillStyle = color;
     context.font = "700 8px Trebuchet MS, sans-serif";
     context.textAlign = "center";
-    context.fillText(open ? "LOW TIDE" : "TIDE", barrier.x, barrier.top - 8);
+    context.fillText(label, barrier.x, barrier.top - 8);
     context.restore();
   }
 

@@ -26,8 +26,8 @@
       spawn: [68, 450],
       pearls: [[108, 432], [575, 202], [744, 207]],
       platforms: [
-        { x: 122, y: 394, width: 194 },
-        { x: 370, y: 324, width: 205 },
+        { x: 120, y: 394, width: 220 },
+        { x: 350, y: 324, width: 240 },
         { x: 620, y: 254, width: 194 },
         { x: 800, y: 390, width: 136 },
       ],
@@ -38,8 +38,8 @@
         { x: 850, top: 254, bottom: 482 },
       ],
       puzzles: [
-        { id: 0, x: 263, y: 305, target: 3, value: 0, solved: false, feedback: "" },
-        { id: 1, x: 510, y: 235, target: 2, value: 0, solved: false, feedback: "" },
+        { id: 0, x: 230, y: 247, addends: [18, 24], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 470, y: 177, addends: [27, 35], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
       ],
       exit: { x: 914, y: 448 },
     },
@@ -103,7 +103,8 @@
     levels.forEach((level) => {
       if (!level.puzzles) return;
       level.puzzles.forEach((puzzle) => {
-        puzzle.value = 0;
+        puzzle.columns.fill(0);
+        puzzle.selectedColumn = puzzle.columns.length - 1;
         puzzle.solved = false;
         puzzle.feedback = "";
       });
@@ -149,7 +150,7 @@
     let nearestDistance = Infinity;
     levels[selectedLevel].puzzles.forEach((puzzle) => {
       if (puzzle.solved) return;
-      const distance = Math.hypot(player.x - puzzle.x, player.y - (puzzle.y + 41));
+      const distance = Math.hypot(player.x - puzzle.x, player.y - (puzzle.y + 71));
       if (distance < nearestDistance) {
         nearest = puzzle;
         nearestDistance = distance;
@@ -182,13 +183,15 @@
     let message;
     if (activePuzzleId !== null) {
       const puzzle = level.puzzles.find((item) => item.id === activePuzzleId);
-      message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ←/→ move beads · E check · Esc close`;
+      const place = puzzle.selectedColumn === puzzle.columns.length - 1 ? "ONES" : "TENS";
+      message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ${place} · ←/→ column · ↑/↓ beads · E check`;
     } else if (player.isHidden) {
       message = "Hidden in the reef · press H to come out";
     } else if (finished) {
       message = "Exit reached · press R to explore again";
     } else if (nearbyPuzzle && nearbyPuzzle.distance < 70) {
-      message = `E · use abacus ${nearbyPuzzle.puzzle.id + 1}`;
+      const [first, second] = nearbyPuzzle.puzzle.addends;
+      message = `E · solve ${first} + ${second} on abacus ${nearbyPuzzle.puzzle.id + 1}`;
     } else if (nearby && nearby.distance < 52) {
       message = "E · collect the glowing pearl";
     } else if (nearExit) {
@@ -219,13 +222,15 @@
   function submitAbacus() {
     const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
     if (!puzzle) return;
-    if (puzzle.value === puzzle.target) {
+    const value = abacusValue(puzzle);
+    const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+    if (value === target) {
       puzzle.solved = true;
       puzzle.feedback = "";
       activePuzzleId = null;
       updateHud();
     } else {
-      puzzle.feedback = `Not yet · count ${puzzle.value} beads and try again`;
+      puzzle.feedback = `Your columns read ${value}; check the carry and try again`;
     }
     updateInteractionPrompt();
   }
@@ -233,9 +238,24 @@
   function adjustAbacus(amount) {
     const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
     if (!puzzle) return;
-    puzzle.value = Math.max(0, Math.min(5, puzzle.value + amount));
+    const column = puzzle.selectedColumn;
+    puzzle.columns[column] = Math.max(0, Math.min(9, puzzle.columns[column] + amount));
     puzzle.feedback = "";
     updateInteractionPrompt();
+  }
+
+  function adjustAbacusColumn(amount) {
+    const puzzle = levels[selectedLevel].puzzles.find((item) => item.id === activePuzzleId);
+    if (!puzzle) return;
+    puzzle.selectedColumn = Math.max(0, Math.min(puzzle.columns.length - 1, puzzle.selectedColumn + amount));
+    updateInteractionPrompt();
+  }
+
+  function abacusValue(puzzle) {
+    return puzzle.columns.reduce(
+      (value, digit) => value * 10 + digit,
+      0,
+    );
   }
 
   function interact() {
@@ -600,8 +620,8 @@
   }
 
   function drawAbacusPuzzle(puzzle) {
-    const width = 120;
-    const height = 82;
+    const width = 190;
+    const height = 142;
     const left = puzzle.x - width / 2;
     const frame = context.createLinearGradient(left, puzzle.y, left + width, puzzle.y + height);
     frame.addColorStop(0, "#e1bd80");
@@ -628,38 +648,77 @@
     context.textAlign = "center";
     context.fillStyle = puzzle.solved ? "#9dffdc" : "#ffe7ad";
     context.font = "700 9px Trebuchet MS, sans-serif";
-    context.fillText(puzzle.solved ? "REEF KEY SET" : `ABACUS ${puzzle.id + 1} · GOAL ${puzzle.target}`, puzzle.x, puzzle.y + 21);
+    context.fillText(`ANCIENT ABACUS ${puzzle.id + 1}`, puzzle.x, puzzle.y + 19);
+    context.fillStyle = "#f4e3ba";
+    context.font = "700 11px Trebuchet MS, sans-serif";
+    const sum = puzzle.addends.reduce((total, addend) => total + addend, 0);
+    context.fillText(`${puzzle.addends[0]} + ${puzzle.addends[1]} = ${puzzle.solved ? sum : "?"}`, puzzle.x, puzzle.y + 34);
+    context.fillStyle = "#a9e8d9";
+    context.font = "700 9px Trebuchet MS, sans-serif";
+    const displayValue = String(abacusValue(puzzle)).padStart(puzzle.columns.length, "0");
+    context.fillText(`CURRENT VALUE  ${displayValue}`, puzzle.x, puzzle.y + 47);
 
-    context.strokeStyle = "#c8ac75";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.moveTo(puzzle.x - 42, puzzle.y + 48);
-    context.lineTo(puzzle.x + 42, puzzle.y + 48);
-    context.stroke();
+    const columnNames = ["TENS", "ONES"];
+    const beamY = puzzle.y + 76;
+    puzzle.columns.forEach((digit, columnIndex) => {
+      const columnX = puzzle.x + (columnIndex - (puzzle.columns.length - 1) / 2) * 70;
+      const selected = columnIndex === puzzle.selectedColumn && puzzle.id === activePuzzleId;
+      if (selected) {
+        context.fillStyle = "rgba(255, 227, 155, 0.13)";
+        context.beginPath();
+        context.roundRect(columnX - 27, puzzle.y + 51, 54, 84, 6);
+        context.fill();
+      }
 
-    for (let bead = 0; bead < 5; bead += 1) {
-      const beadX = bead < puzzle.value
-        ? puzzle.x + 9 + bead * 10
-        : puzzle.x - 34 + (bead - puzzle.value) * 10;
-      const beadY = puzzle.y + 48;
-      const beadColor = bead < puzzle.value ? "#ffb976" : "#75d9cf";
-      const gradient = context.createRadialGradient(beadX - 2, beadY - 3, 1, beadX, beadY, 7);
-      gradient.addColorStop(0, "#fff1bd");
-      gradient.addColorStop(0.35, beadColor);
-      gradient.addColorStop(1, "#397c83");
-      context.fillStyle = gradient;
+      context.fillStyle = selected ? "#fff0b0" : "#b9d8c8";
+      context.font = "700 8px Trebuchet MS, sans-serif";
+      context.fillText(columnNames[columnIndex], columnX, puzzle.y + 61);
+
+      context.strokeStyle = "#a4c6ac";
+      context.lineWidth = 1.5;
       context.beginPath();
-      context.arc(beadX, beadY, 6, 0, Math.PI * 2);
-      context.fill();
-      context.strokeStyle = "#fff3c7";
-      context.lineWidth = 0.8;
+      context.moveTo(columnX, puzzle.y + 63);
+      context.lineTo(columnX, puzzle.y + 136);
       context.stroke();
-    }
+
+      context.strokeStyle = "#dbbd81";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(columnX - 25, beamY);
+      context.lineTo(columnX + 25, beamY);
+      context.stroke();
+
+      const heavenActive = digit >= 5;
+      drawAbacusBead(columnX, heavenActive ? beamY - 6 : puzzle.y + 68, heavenActive ? "#ffb976" : "#75d9cf");
+
+      const earthActive = digit % 5;
+      for (let beadIndex = 0; beadIndex < 4; beadIndex += 1) {
+        const active = beadIndex < earthActive;
+        const beadY = active
+          ? beamY + 8 + beadIndex * 9
+          : beamY + 39 + (beadIndex - earthActive) * 6;
+        drawAbacusBead(columnX, beadY, active ? "#ffb976" : "#75d9cf");
+      }
+    });
 
     context.fillStyle = "#efffe4";
-    context.font = "700 9px Trebuchet MS, sans-serif";
-    context.fillText(puzzle.solved ? "SOLVED" : `${puzzle.value} BEADS`, puzzle.x, puzzle.y + 70);
+    context.font = "700 8px Trebuchet MS, sans-serif";
+    context.fillText(puzzle.solved ? "SUM VERIFIED" : "UP / DOWN  ·  MOVE BEADS", puzzle.x, puzzle.y + 137);
     context.restore();
+  }
+
+  function drawAbacusBead(x, y, color) {
+    const gradient = context.createRadialGradient(x - 2, y - 3, 1, x, y, 7);
+    gradient.addColorStop(0, "#fff1bd");
+    gradient.addColorStop(0.38, color);
+    gradient.addColorStop(1, "#397c83");
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(x, y, 5, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#fff3c7";
+    context.lineWidth = 0.8;
+    context.stroke();
   }
 
   function drawSunbeams() {
@@ -1159,8 +1218,10 @@
       return;
     }
     if (activePuzzleId !== null) {
-      if (key === "arrowleft") adjustAbacus(-1);
-      else if (key === "arrowright") adjustAbacus(1);
+      if (key === "arrowleft") adjustAbacusColumn(-1);
+      else if (key === "arrowright") adjustAbacusColumn(1);
+      else if (key === "arrowup") adjustAbacus(1);
+      else if (key === "arrowdown") adjustAbacus(-1);
       else if (key === "e" || key === "enter") {
         event.preventDefault();
         if (!event.repeat) submitAbacus();

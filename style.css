@@ -380,6 +380,27 @@ canvas {
   backdrop-filter: blur(8px);
 }
 
+.stealth-status {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(82 193 142 / 20%);
+  color: #c9ffe1;
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.stealth-status[data-state="noisy"],
+.stealth-status[data-state="heard"] {
+  background: rgb(255 190 96 / 22%);
+  color: #ffe4a8;
+}
+
+.stealth-status[data-state="alert"] {
+  background: rgb(255 91 113 / 24%);
+  color: #ffd2d9;
+}
+
 .interaction-prompt {
   position: absolute;
   z-index: 1;

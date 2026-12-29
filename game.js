@@ -5,6 +5,7 @@
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
   const interactionPrompt = document.querySelector("#interaction-prompt");
+  const stealthStatus = document.querySelector("#stealth-status");
   const mainMenu = document.querySelector("#main-menu");
   const gameHeader = document.querySelector(".game-header");
   const gameHud = document.querySelector("#game-hud");
@@ -69,8 +70,8 @@
         { x: 560, top: 260, bottom: 430, width: 26, period: 8, openDuration: 3.6, phase: 1.1 },
       ],
       enemies: [
-        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 180, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 118, searchSpeed: 72, searchDuration: 2.4, phase: 0 },
-        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 190, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 122, searchSpeed: 76, searchDuration: 2.6, phase: 1.7 },
+        { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 128, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 118, searchSpeed: 72, searchDuration: 2.4, hearingRange: 270, noiseThreshold: 0.14, investigateSpeed: 88, investigateDuration: 3.2, phase: 0 },
+        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 190, viewAngle: 0.38, scanSweep: 0.58, chaseSpeed: 122, searchSpeed: 76, searchDuration: 2.6, hearingRange: 290, noiseThreshold: 0.14, investigateSpeed: 92, investigateDuration: 3.4, phase: 1.7 },
       ],
       checkpoints: [[56, 450], [375, 397], [615, 327], [835, 450]],
       exit: { x: 918, y: 448 },
@@ -82,6 +83,9 @@
   let lastCheckpoint = [...(levels[selectedLevel].spawn || [120, 270])];
   let hazardTime = 0;
   let playerSafeUntil = 0;
+  let playerNoise = 0;
+  let noiseSourceX = player.x;
+  let noiseSourceY = player.y;
   let alertMessage = "";
   let alertExpiresAt = 0;
   const pearls = levels[selectedLevel].pearls.map(([x, y]) => ({ x, y, collected: false }));
@@ -138,6 +142,9 @@
     activePuzzleId = null;
     hazardTime = 0;
     playerSafeUntil = 0;
+    playerNoise = 0;
+    noiseSourceX = player.x;
+    noiseSourceY = player.y;
     lastCheckpoint = [...spawn];
     alertMessage = "";
     alertExpiresAt = 0;
@@ -161,6 +168,7 @@
         enemy.lastKnownX = enemy.x;
         enemy.lastKnownY = enemy.y;
         enemy.searchUntil = 0;
+        enemy.investigateUntil = 0;
       });
     });
     pearls.splice(
@@ -170,6 +178,7 @@
     );
     finished = false;
     updateHud();
+    updateStealthStatus();
     updateInteractionPrompt();
   }
 
@@ -185,8 +194,37 @@
       : level.puzzles
         ? "Find the pearls, solve both abaci, then reach the exit."
         : level.tideBarriers
-          ? "Gather the pearls, hide from sentries, and cross the tide gates."
+          ? "Gather pearls, move quietly or hide from sentries, and cross the tide gates."
           : `${level.title}: find the three hidden pearls.`;
+  }
+
+  function updateStealthStatus() {
+    if (!levels[selectedLevel].enemies) {
+      stealthStatus.hidden = true;
+      return;
+    }
+
+    stealthStatus.hidden = false;
+    let status = "Quiet";
+    let state = "quiet";
+    if (player.isHidden) {
+      status = "Hidden";
+      state = "hidden";
+    } else if (levels[selectedLevel].enemies.some((enemy) => enemy.state === "chase")) {
+      status = "Alert";
+      state = "alert";
+    } else if (levels[selectedLevel].enemies.some((enemy) => enemy.state === "investigate")) {
+      status = "Heard";
+      state = "heard";
+    } else if (playerNoise >= 0.35) {
+      status = "Noisy";
+      state = "noisy";
+    } else if (movementState === "crouching") {
+      status = "Low noise";
+      state = "quiet";
+    }
+    stealthStatus.textContent = status;
+    stealthStatus.dataset.state = state;
   }
 
   function isGuidedLevel() {
@@ -280,6 +318,8 @@
       message = "Exit open · follow the lantern path to leave";
     } else if (nearbyEnemy && nearbyEnemy.enemy.state === "chase") {
       message = "A robotic fish is chasing you · hide or swim away";
+    } else if (nearbyEnemy && nearbyEnemy.enemy.state === "investigate") {
+      message = "A sentry heard movement · stay quiet or hide";
     } else if (tideBarrier && !isTideBarrierOpen(tideBarrier)) {
       message = "Tide barrier is surging · wait for the gap";
     } else if (nearbyEnemy && nearbyEnemy.distance < 100 && !player.isHidden) {
@@ -391,6 +431,7 @@
       keys.clear();
       movementState = "hiding";
     }
+    updateStealthStatus();
     updateInteractionPrompt();
   }
 
@@ -456,6 +497,34 @@
     return Math.abs(angleDifference) <= enemy.viewAngle;
   }
 
+  function enemyCanHearPlayer(enemy) {
+    if (playerNoise < enemy.noiseThreshold) return false;
+    const distance = Math.hypot(noiseSourceX - enemy.x, noiseSourceY - enemy.y);
+    return distance <= enemy.hearingRange * playerNoise;
+  }
+
+  function updatePlayerNoise(moved, deltaTime) {
+    if (!levels[selectedLevel].enemies) {
+      playerNoise = 0;
+      return;
+    }
+
+    if (!moved || player.isHidden) {
+      playerNoise = Math.max(0, playerNoise - deltaTime);
+      return;
+    }
+
+    let intensity = 0;
+    if (movementState === "swimming") intensity = 0.9;
+    else if (movementState === "walking") intensity = 0.62;
+    else if (movementState === "climbing") intensity = 0.5;
+    else if (movementState === "crouching") intensity = 0.2;
+    if (intensity === 0) return;
+    playerNoise = Math.max(intensity, playerNoise - deltaTime);
+    noiseSourceX = player.x;
+    noiseSourceY = player.y;
+  }
+
   function moveEnemyToward(enemy, x, y, speed, deltaTime) {
     const dx = x - enemy.x;
     const dy = y - enemy.y;
@@ -483,6 +552,7 @@
       }
 
       const seesPlayer = hazardTime >= playerSafeUntil && !player.isHidden && enemyCanSeePlayer(enemy);
+      const hearsPlayer = hazardTime >= playerSafeUntil && enemyCanHearPlayer(enemy);
       if (seesPlayer) {
         if (enemy.state !== "chase") {
           alertMessage = "A robotic fish spotted you · hide or swim away";
@@ -493,13 +563,31 @@
         enemy.lastKnownY = player.y;
         enemy.direction = player.x < enemy.x ? -1 : 1;
         enemy.scanAngle = Math.atan2(player.y - enemy.y, Math.abs(player.x - enemy.x));
+      } else if (hearsPlayer) {
+        if (enemy.state !== "investigate") {
+          alertMessage = "A sentry heard movement · it's investigating";
+          alertExpiresAt = hazardTime + 1.7;
+        }
+        enemy.state = "investigate";
+        enemy.lastKnownX = noiseSourceX;
+        enemy.lastKnownY = noiseSourceY;
+        enemy.investigateUntil = hazardTime + enemy.investigateDuration;
+        enemy.direction = enemy.lastKnownX < enemy.x ? -1 : 1;
       } else if (enemy.state === "chase") {
+        enemy.state = "search";
+        enemy.searchUntil = hazardTime + enemy.searchDuration;
+      } else if (enemy.state === "investigate" && hazardTime >= enemy.investigateUntil) {
         enemy.state = "search";
         enemy.searchUntil = hazardTime + enemy.searchDuration;
       }
 
       if (enemy.state === "chase") {
         moveEnemyToward(enemy, player.x, player.y, enemy.chaseSpeed, deltaTime);
+      } else if (enemy.state === "investigate") {
+        enemy.direction = enemy.lastKnownX < enemy.x ? -1 : 1;
+        const noiseHeading = Math.atan2(enemy.lastKnownY - enemy.y, Math.abs(enemy.lastKnownX - enemy.x));
+        enemy.scanAngle = noiseHeading + Math.sin(hazardTime * 2.8 + enemy.phase) * 0.48;
+        moveEnemyToward(enemy, enemy.lastKnownX, enemy.lastKnownY, enemy.investigateSpeed, deltaTime);
       } else if (enemy.state === "search") {
         enemy.direction = enemy.lastKnownX < enemy.x ? -1 : 1;
         const searchHeading = Math.atan2(enemy.lastKnownY - enemy.y, Math.abs(enemy.lastKnownX - enemy.x));
@@ -598,6 +686,8 @@
 
     player.x = Math.max(player.radius, Math.min(world.width - player.radius, player.x));
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
+    const movedDistance = Math.hypot(player.x - previousPosition.x, player.y - previousPosition.y);
+    updatePlayerNoise(movedDistance > 0.1, deltaTime);
     updateLevelTwo(deltaTime, previousPosition);
 
     if (!reducedMotion) {
@@ -615,6 +705,7 @@
         if (mote.y < 0) mote.y = world.height;
       });
     }
+    updateStealthStatus();
     updateInteractionPrompt();
   }
 
@@ -871,11 +962,15 @@
     context.translate(enemy.x, enemy.y + Math.sin(hazardTime * 3 + enemy.phase) * 2);
     context.scale(enemy.direction, 1);
 
-    const scanning = enemy.state === "chase" ? "#ff4a70" : enemy.state === "search" ? "#ffc66d" : "#ff648f";
+    const scanning = enemy.state === "chase"
+      ? "#ff4a70"
+      : enemy.state === "investigate" || enemy.state === "search"
+        ? "#ffc66d"
+        : "#ff648f";
     const scanPulse = 0.8 + (Math.sin(hazardTime * 5 + enemy.phase) + 1) * 0.1;
     context.save();
     context.rotate(enemy.scanAngle);
-    context.globalAlpha = (enemy.state === "chase" ? 0.3 : enemy.state === "search" ? 0.19 : 0.13) * scanPulse;
+    context.globalAlpha = (enemy.state === "chase" ? 0.3 : enemy.state === "investigate" || enemy.state === "search" ? 0.19 : 0.13) * scanPulse;
     context.fillStyle = scanning;
     context.beginPath();
     context.moveTo(0, 0);
@@ -958,11 +1053,11 @@
     context.beginPath();
     context.arc(-1, -20, 2.2, 0, Math.PI * 2);
     context.fill();
-    if (enemy.state === "chase") {
+    if (enemy.state === "chase" || enemy.state === "investigate") {
       context.fillStyle = "#fff1bd";
       context.font = "700 15px Trebuchet MS, sans-serif";
       context.textAlign = "center";
-      context.fillText("!", 0, -31);
+      context.fillText(enemy.state === "chase" ? "!" : "?", 0, -31);
     }
     context.restore();
   }

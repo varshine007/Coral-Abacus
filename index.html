@@ -21,6 +21,67 @@
         <button id="menu-button" class="quiet-button" type="button">Main menu</button>
       </header>
 
+      <section class="game-hud" id="game-hud" aria-label="Current dive status" hidden>
+        <div class="hud-panel hud-level-info">
+          <span class="hud-kicker">DIVE <span id="hud-level-number">01 / 05</span></span>
+          <strong id="hud-level-title">Sunlit shallows</strong>
+          <span class="hud-subtitle">Follow the lit route</span>
+        </div>
+
+        <div class="hud-panel hud-puzzle-info">
+          <div class="hud-panel-heading">
+            <span class="hud-kicker">ABACUS PROGRESS</span>
+            <strong id="puzzle-progress">0/2 solved</strong>
+          </div>
+          <div
+            class="puzzle-progress-track"
+            id="puzzle-progress-track"
+            role="progressbar"
+            aria-label="Abacus puzzles solved"
+            aria-valuemin="0"
+            aria-valuemax="2"
+            aria-valuenow="0"
+          >
+            <span id="puzzle-progress-fill"></span>
+          </div>
+          <div class="puzzle-targets" id="puzzle-targets" aria-label="Puzzle targets"></div>
+        </div>
+
+        <div class="hud-panel hud-situation-info">
+          <div class="hud-timers">
+            <div class="hud-timer">
+              <span class="hud-kicker">DIVE TIME</span>
+              <strong id="run-timer">00:00</strong>
+            </div>
+            <div class="hud-timer">
+              <span class="hud-kicker">COUNTDOWN</span>
+              <strong class="level-timer" id="level-timer" aria-label="No countdown">--:--</strong>
+            </div>
+          </div>
+          <div class="hud-noise">
+            <div class="hud-panel-heading">
+              <span class="hud-kicker">PLAYER NOISE</span>
+              <strong id="noise-level-label">QUIET</strong>
+            </div>
+            <div
+              class="noise-meter"
+              id="noise-meter"
+              role="progressbar"
+              aria-label="Player noise"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span id="noise-meter-fill"></span>
+            </div>
+          </div>
+          <span class="stealth-status" id="stealth-status" data-state="clear">No sentries</span>
+          <div class="enemy-alert" id="enemy-alert" data-state="clear" aria-live="polite" aria-atomic="true">
+            No sentries detected
+          </div>
+        </div>
+      </section>
+
       <section class="game-frame" aria-label="Coral Abacus game">
         <canvas
           id="game"
@@ -31,11 +92,6 @@
         >
           Your browser does not support the HTML canvas element.
         </canvas>
-        <div class="game-hud" id="game-hud" aria-hidden="true" hidden>
-          <span id="puzzle-progress">0/2 abaci solved</span>
-          <span class="level-timer" id="level-timer" aria-label="Time remaining" hidden></span>
-          <span class="stealth-status" id="stealth-status" hidden></span>
-        </div>
         <div class="interaction-prompt" id="interaction-prompt" aria-live="polite" aria-atomic="true" hidden></div>
         <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
           <div class="menu-top">

@@ -1,11 +1,21 @@
 (() => {
   const canvas = document.querySelector("#game");
   const context = canvas.getContext("2d");
+  const hudLevelNumber = document.querySelector("#hud-level-number");
+  const hudLevelTitle = document.querySelector("#hud-level-title");
   const puzzleProgress = document.querySelector("#puzzle-progress");
+  const puzzleProgressTrack = document.querySelector("#puzzle-progress-track");
+  const puzzleProgressFill = document.querySelector("#puzzle-progress-fill");
+  const puzzleTargets = document.querySelector("#puzzle-targets");
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
   const interactionPrompt = document.querySelector("#interaction-prompt");
   const stealthStatus = document.querySelector("#stealth-status");
+  const noiseLevelLabel = document.querySelector("#noise-level-label");
+  const noiseMeter = document.querySelector("#noise-meter");
+  const noiseMeterFill = document.querySelector("#noise-meter-fill");
+  const enemyAlert = document.querySelector("#enemy-alert");
+  const runTimer = document.querySelector("#run-timer");
   const timerStatus = document.querySelector("#level-timer");
   const mainMenu = document.querySelector("#main-menu");
   const gameHeader = document.querySelector(".game-header");
@@ -251,6 +261,8 @@
   let timeExpired = false;
   let timeRemaining = 0;
   let displayedTime = null;
+  let diveTime = 0;
+  let displayedDiveTime = null;
   let masterLedgerActivated = false;
   let reducedMotion = false;
   let movementState = "idle";
@@ -312,8 +324,10 @@
     facing = 1;
     activePuzzleId = null;
     hazardTime = 0;
+    diveTime = 0;
     timeRemaining = levels[selectedLevel].timeLimit || 0;
     displayedTime = null;
+    displayedDiveTime = null;
     timeExpired = false;
     masterLedgerActivated = false;
     playerSafeUntil = 0;
@@ -355,16 +369,38 @@
     finished = false;
     updateTimerHud();
     updateHud();
+    updateRunTimerHud();
     updateStealthStatus();
     updateInteractionPrompt();
   }
 
   function updateHud() {
     const level = levels[selectedLevel];
-    const solved = level.puzzles ? level.puzzles.filter((puzzle) => puzzle.solved).length : 0;
+    const puzzles = level.puzzles || [];
+    const solved = puzzles.filter((puzzle) => puzzle.solved).length;
+    hudLevelNumber.textContent = `${String(selectedLevel + 1).padStart(2, "0")} / ${String(levels.length).padStart(2, "0")}`;
+    hudLevelTitle.textContent = level.title;
     puzzleProgress.textContent = level.puzzles
-      ? `${solved}/${level.puzzles.length} abaci solved`
+      ? `${solved}/${puzzles.length} solved`
       : "Explore the reef";
+    puzzleProgressTrack.setAttribute("aria-valuemax", String(puzzles.length));
+    puzzleProgressTrack.setAttribute("aria-valuenow", String(solved));
+    puzzleProgressFill.style.width = puzzles.length ? `${(solved / puzzles.length) * 100}%` : "0%";
+    puzzleTargets.replaceChildren();
+    puzzles.forEach((puzzle) => {
+      const target = document.createElement("span");
+      target.className = "puzzle-target";
+      target.dataset.state = puzzle.solved ? "solved" : "pending";
+      const [first, second] = puzzle.addends;
+      const targetValue = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      const label = document.createElement("span");
+      label.textContent = `A${puzzle.id + 1} ${first}+${second}=${targetValue}`;
+      const state = document.createElement("strong");
+      state.textContent = puzzle.solved ? "DONE" : "TARGET";
+      target.setAttribute("aria-label", `Abacus ${puzzle.id + 1}, target ${targetValue}, ${puzzle.solved ? "solved" : "unsolved"}`);
+      target.append(label, state);
+      puzzleTargets.append(target);
+    });
     if (timeExpired) {
       objective.textContent = "The restoration countdown ended · press R to try again.";
     } else if (finished && level.restorationCore) {
@@ -392,9 +428,9 @@
 
   function updateTimerHud() {
     const timedLevel = Boolean(levels[selectedLevel].timeLimit);
-    timerStatus.hidden = !timedLevel;
     if (!timedLevel) {
-      timerStatus.textContent = "";
+      timerStatus.textContent = "--:--";
+      timerStatus.setAttribute("aria-label", "No countdown");
       timerStatus.classList.remove("is-urgent");
       displayedTime = null;
       return;
@@ -405,38 +441,85 @@
       const minutes = Math.floor(seconds / 60);
       const remainder = seconds % 60;
       timerStatus.textContent = `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+      timerStatus.setAttribute("aria-label", `${minutes} minutes ${remainder} seconds remaining`);
       displayedTime = seconds;
     }
     timerStatus.classList.toggle("is-urgent", seconds <= 30);
   }
 
-  function updateStealthStatus() {
-    if (!levels[selectedLevel].enemies) {
-      stealthStatus.hidden = true;
-      return;
-    }
+  function updateRunTimerHud() {
+    const seconds = Math.floor(diveTime);
+    if (seconds === displayedDiveTime) return;
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    runTimer.textContent = `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+    displayedDiveTime = seconds;
+  }
 
-    stealthStatus.hidden = false;
+  function updateStealthStatus() {
+    const enemies = levels[selectedLevel].enemies || [];
     let status = "Quiet";
     let state = "quiet";
+    if (!enemies.length) {
+      status = "No sentries";
+      state = "clear";
+    }
     if (player.isHidden) {
       status = "Hidden";
       state = "hidden";
-    } else if (levels[selectedLevel].enemies.some((enemy) => enemy.state === "chase")) {
+    } else if (enemies.some((enemy) => enemy.state === "chase")) {
       status = "Alert";
       state = "alert";
-    } else if (levels[selectedLevel].enemies.some((enemy) => enemy.state === "investigate")) {
+    } else if (enemies.some((enemy) => enemy.state === "investigate")) {
       status = "Heard";
       state = "heard";
+    } else if (enemies.some((enemy) => enemy.state === "search")) {
+      status = "Searching";
+      state = "search";
     } else if (playerNoise >= 0.35) {
       status = "Noisy";
       state = "noisy";
-    } else if (movementState === "crouching") {
+    } else if (enemies.length && movementState === "crouching") {
       status = "Low noise";
       state = "quiet";
     }
-    stealthStatus.textContent = status;
-    stealthStatus.dataset.state = state;
+    if (stealthStatus.textContent !== status) stealthStatus.textContent = status;
+    if (stealthStatus.dataset.state !== state) stealthStatus.dataset.state = state;
+
+    const noisePercent = Math.round(Math.min(1, playerNoise / 0.9) * 100);
+    const noiseLevel = playerNoise >= 0.65 ? "HIGH" : playerNoise >= 0.35 ? "MEDIUM" : playerNoise > 0.02 ? "LOW" : "QUIET";
+    const noiseDisplay = player.isHidden ? "MUTED" : noiseLevel;
+    if (noiseLevelLabel.textContent !== noiseDisplay) noiseLevelLabel.textContent = noiseDisplay;
+    noiseMeterFill.style.width = `${noisePercent}%`;
+    noiseMeter.dataset.level = noisePercent >= 68 ? "high" : noisePercent >= 34 ? "medium" : "low";
+    if (noiseMeter.getAttribute("aria-valuenow") !== String(noisePercent)) {
+      noiseMeter.setAttribute("aria-valuenow", String(noisePercent));
+    }
+    const noiseDescription = `${noiseLevel.toLowerCase()} noise`;
+    if (noiseMeter.getAttribute("aria-valuetext") !== noiseDescription) {
+      noiseMeter.setAttribute("aria-valuetext", noiseDescription);
+    }
+
+    const chasing = enemies.filter((enemy) => enemy.state === "chase").length;
+    const investigating = enemies.filter((enemy) => enemy.state === "investigate").length;
+    const searching = enemies.filter((enemy) => enemy.state === "search").length;
+    let alert = "No sentries detected";
+    let alertState = "clear";
+    if (chasing) {
+      alert = `${chasing} robotic fish ${chasing === 1 ? "is" : "are"} chasing · hide or break away`;
+      alertState = "chase";
+    } else if (investigating) {
+      alert = `${investigating} ${investigating === 1 ? "sentry is" : "sentries are"} investigating noise`;
+      alertState = "investigate";
+    } else if (searching) {
+      alert = `${searching} ${searching === 1 ? "sentry is" : "sentries are"} searching nearby`;
+      alertState = "search";
+    } else if (enemies.length) {
+      alert = `${enemies.length} robotic ${enemies.length === 1 ? "sentry patrolling" : "sentries patrolling"}`;
+      alertState = "patrol";
+    }
+    if (enemyAlert.textContent !== alert) enemyAlert.textContent = alert;
+    if (enemyAlert.dataset.state !== alertState) enemyAlert.dataset.state = alertState;
   }
 
   function isGuidedLevel() {
@@ -1074,6 +1157,10 @@
 
   function update(deltaTime) {
     if (finished || timeExpired) return;
+    if (document.body.classList.contains("is-playing")) {
+      diveTime += deltaTime;
+      updateRunTimerHud();
+    }
     if (levels[selectedLevel].timeLimit && document.body.classList.contains("is-playing")) {
       timeRemaining = Math.max(0, timeRemaining - deltaTime);
       updateTimerHud();

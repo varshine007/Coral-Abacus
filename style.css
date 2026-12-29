@@ -364,34 +364,196 @@ canvas {
 }
 
 .game-hud {
-  position: absolute;
-  top: 16px;
-  left: 16px;
+  display: grid;
+  grid-template-columns: minmax(145px, 0.8fr) minmax(285px, 1.45fr) minmax(235px, 1.2fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.hud-panel {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid rgb(151 230 225 / 24%);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(91 221 211 / 9%), transparent 48%),
+    linear-gradient(145deg, rgb(8 53 75 / 94%), rgb(4 35 57 / 96%));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  color: #f1fbff;
+}
+
+.hud-level-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.hud-kicker {
+  color: #80d8d1;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hud-level-info > strong {
+  overflow: hidden;
+  font-size: 1.05rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-subtitle {
+  color: #a9cad5;
+  font-size: 0.72rem;
+}
+
+.hud-puzzle-info {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.hud-panel-heading,
+.hud-timers {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 9px 13px;
-  border: 1px solid rgb(255 255 255 / 22%);
+}
+
+.hud-panel-heading > strong {
+  color: #effff7;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-progress-track,
+.noise-meter {
+  height: 6px;
+  overflow: hidden;
   border-radius: 999px;
-  background: rgb(3 35 59 / 68%);
-  color: #f1fbff;
-  font-size: 0.85rem;
-  font-weight: 700;
-  backdrop-filter: blur(8px);
+  background: rgb(210 245 244 / 13%);
+}
+
+.puzzle-progress-track > span,
+.noise-meter > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+.puzzle-progress-track > span {
+  background: linear-gradient(90deg, #5bcab9, #b2f6cc);
+  box-shadow: 0 0 12px rgb(123 239 206 / 48%);
+}
+
+.puzzle-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.puzzle-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid rgb(184 220 222 / 17%);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 4%);
+  color: #d7eced;
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.puzzle-target strong {
+  color: #9dc4c8;
+  font-size: 0.55rem;
+  letter-spacing: 0.05em;
+}
+
+.puzzle-target[data-state="solved"] {
+  border-color: rgb(126 238 192 / 34%);
+  background: rgb(82 193 142 / 13%);
+  color: #caffdf;
+}
+
+.puzzle-target[data-state="solved"] strong {
+  color: #aaffd0;
+}
+
+.hud-situation-info {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.hud-timers {
+  justify-content: flex-start;
+  gap: 22px;
+}
+
+.hud-timer {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.hud-timer > strong {
+  color: #f4fbef;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-timer .level-timer {
+  color: #ffe4a8;
+}
+
+.hud-timer .level-timer.is-urgent {
+  color: #ffd2d9;
+}
+
+.hud-noise {
+  display: grid;
+  gap: 5px;
+}
+
+.noise-meter > span {
+  background: linear-gradient(90deg, #62d6bb, #f3d16f, #ff7387);
+}
+
+.noise-meter[data-level="low"] > span {
+  background: #75e0bd;
+}
+
+.noise-meter[data-level="medium"] > span {
+  background: #f2c56d;
+}
+
+.noise-meter[data-level="high"] > span {
+  background: #ff7587;
 }
 
 .stealth-status {
+  justify-self: start;
   padding: 3px 8px;
   border-radius: 999px;
   background: rgb(82 193 142 / 20%);
   color: #c9ffe1;
-  font-size: 0.66rem;
+  font-size: 0.62rem;
+  font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .stealth-status[data-state="noisy"],
-.stealth-status[data-state="heard"] {
+.stealth-status[data-state="heard"],
+.stealth-status[data-state="search"] {
   background: rgb(255 190 96 / 22%);
   color: #ffe4a8;
 }
@@ -401,16 +563,48 @@ canvas {
   color: #ffd2d9;
 }
 
+.stealth-status[data-state="hidden"] {
+  background: rgb(113 202 255 / 19%);
+  color: #d6f1ff;
+}
+
+.stealth-status[data-state="clear"] {
+  background: rgb(255 255 255 / 8%);
+  color: #c1e3e9;
+}
+
+.enemy-alert {
+  overflow: hidden;
+  color: #b7d4da;
+  font-size: 0.67rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+
+.enemy-alert[data-state="investigate"],
+.enemy-alert[data-state="search"] {
+  color: #ffe0a2;
+}
+
+.enemy-alert[data-state="chase"] {
+  color: #ffbdc7;
+  font-weight: 800;
+}
+
+.enemy-alert[data-state="clear"] {
+  color: #a9cad5;
+}
+
 .level-timer {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgb(255 190 96 / 18%);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: #ffe4a8;
   font-variant-numeric: tabular-nums;
 }
 
 .level-timer.is-urgent {
-  background: rgb(255 91 113 / 24%);
+  background: transparent;
   color: #ffd2d9;
 }
 
@@ -427,6 +621,7 @@ canvas {
   background: rgb(3 35 59 / 78%);
   box-shadow: 0 5px 22px rgb(0 0 0 / 18%);
   color: #e6fbf3;
+  font-weight: 700;
   font-size: 0.78rem;
   text-align: center;
   white-space: nowrap;
@@ -620,6 +815,17 @@ button:focus-visible {
   }
 }
 
+@media (max-width: 760px) {
+  .game-hud {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  }
+
+  .hud-puzzle-info,
+  .hud-situation-info {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 600px) {
   body {
     padding: 22px 12px;
@@ -646,6 +852,48 @@ button:focus-visible {
   .objective {
     max-width: none;
     text-align: left;
+  }
+
+  .game-hud {
+    grid-template-columns: 1fr;
+  }
+
+  .hud-panel {
+    padding: 10px 12px;
+  }
+
+  .hud-level-info {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+
+  .hud-level-info > strong {
+    overflow: visible;
+    font-size: 0.95rem;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .hud-subtitle {
+    grid-column: 1 / -1;
+  }
+
+  .hud-situation-info {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+  }
+
+  .hud-timers {
+    grid-column: 1 / -1;
+  }
+
+  .hud-noise {
+    grid-column: 1;
+  }
+
+  .enemy-alert {
+    grid-column: 1 / -1;
   }
 
   .game-footer {

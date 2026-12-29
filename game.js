@@ -116,6 +116,61 @@
       ],
       exit: { x: 918, y: 448 },
     },
+    {
+      title: "Abyssal ruins",
+      spawn: [52, 450],
+      pearls: [[135, 390], [490, 260], [825, 360]],
+      platforms: [
+        { x: 90, y: 420, width: 190 },
+        { x: 255, y: 350, width: 140 },
+        { x: 420, y: 370, width: 170 },
+        { x: 550, y: 290, width: 165 },
+        { x: 690, y: 330, width: 150 },
+        { x: 810, y: 410, width: 125 },
+      ],
+      ladders: [
+        { x: 140, top: 420, bottom: 482 },
+        { x: 300, top: 350, bottom: 420 },
+        { x: 465, top: 370, bottom: 420 },
+        { x: 600, top: 290, bottom: 370 },
+        { x: 745, top: 330, bottom: 410 },
+        { x: 850, top: 330, bottom: 482 },
+      ],
+      hidingSpots: [
+        { x: 90, y: 450, radius: 56 },
+        { x: 180, y: 450, radius: 58 },
+        { x: 310, y: 405, radius: 58 },
+        { x: 440, y: 390, radius: 62 },
+        { x: 735, y: 350, radius: 62 },
+        { x: 850, y: 315, radius: 58 },
+      ],
+      puzzles: [
+        { id: 0, x: 220, y: 185, addends: [48, 37], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 1, x: 480, y: 105, addends: [56, 38], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+        { id: 2, x: 740, y: 65, addends: [67, 28], columns: [0, 0], selectedColumn: 1, solved: false, feedback: "" },
+      ],
+      enemies: [
+        { x: 215, startX: 215, y: 382, baseY: 382, minX: 145, maxX: 250, speed: 44, direction: 1, startDirection: 1, visionRange: 100, viewAngle: 0.28, scanSweep: 0.35, chaseSpeed: 110, searchSpeed: 70, searchDuration: 2.8, hearingRange: 220, noiseThreshold: 0.28, investigateSpeed: 82, investigateDuration: 3.4, phase: 0.5 },
+        { x: 660, startX: 660, y: 252, baseY: 252, minX: 630, maxX: 760, speed: 60, direction: 1, startDirection: 1, visionRange: 135, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 138, searchSpeed: 82, searchDuration: 2.8, hearingRange: 150, noiseThreshold: 0.25, investigateSpeed: 96, investigateDuration: 3.6, phase: 1.8 },
+        { x: 840, startX: 840, y: 360, baseY: 360, minX: 790, maxX: 900, speed: 52, direction: 1, startDirection: 1, visionRange: 145, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 132, searchSpeed: 78, searchDuration: 2.6, hearingRange: 260, noiseThreshold: 0.25, investigateSpeed: 92, investigateDuration: 3.3, phase: 2.6 },
+      ],
+      hazards: [
+        { kind: "vent", x: 350, top: 320, bottom: 482, width: 38, period: 6, activeDuration: 2.5, phase: 0.8 },
+        { kind: "vent", x: 650, top: 260, bottom: 430, width: 42, period: 7, activeDuration: 2.6, phase: 3.4 },
+        { kind: "crusher", x: 775, top: 300, bottom: 460, width: 50, blockHeight: 40, period: 5.5, activeDuration: 1.9, phase: 1.2 },
+      ],
+      secretPassages: [
+        { entrance: [320, 405], exit: [430, 355], radius: 48, discovered: false },
+        { entrance: [690, 315], exit: [850, 315], radius: 48, discovered: false },
+      ],
+      ruinPillars: [
+        { x: 72, top: 155, bottom: 482 },
+        { x: 400, top: 105, bottom: 348 },
+        { x: 925, top: 135, bottom: 482 },
+      ],
+      checkpoints: [[52, 450], [430, 355], [600, 370], [850, 410]],
+      exit: { x: 918, y: 448 },
+    },
   ];
   let selectedLevel = 0;
   let activePuzzleId = null;
@@ -171,6 +226,32 @@
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   }
 
+  function nearbyEnvironmentalHazard() {
+    const hazards = levels[selectedLevel].hazards;
+    if (!hazards) return null;
+    return hazards.find((hazard) =>
+      Math.abs(player.x - hazard.x) < hazard.width / 2 + 55
+      && player.y >= hazard.top - 28
+      && player.y <= hazard.bottom + 28,
+    ) || null;
+  }
+
+  function nearbySecretPassage() {
+    const passages = levels[selectedLevel].secretPassages;
+    if (!passages) return null;
+    let nearest = null;
+    passages.forEach((passage) => {
+      ["entrance", "exit"].forEach((endpoint) => {
+        const [x, y] = passage[endpoint];
+        const distance = Math.hypot(player.x - x, player.y - y);
+        if (distance <= passage.radius && (!nearest || distance < nearest.distance)) {
+          nearest = { passage, endpoint, distance };
+        }
+      });
+    });
+    return nearest;
+  }
+
   function resetGame() {
     const spawn = levels[selectedLevel].spawn || [120, 270];
     player.x = spawn[0];
@@ -210,6 +291,12 @@
         enemy.investigateUntil = 0;
       });
     });
+    levels.forEach((level) => {
+      if (!level.secretPassages) return;
+      level.secretPassages.forEach((passage) => {
+        passage.discovered = false;
+      });
+    });
     pearls.splice(
       0,
       pearls.length,
@@ -228,15 +315,21 @@
     pearlCount.textContent = level.puzzles
       ? `${collected}/${pearls.length} pearls · ${solved}/${level.puzzles.length} abaci`
       : `${collected} / ${pearls.length} pearls`;
-    objective.textContent = finished
-      ? level.exit ? `${level.title} complete! The exit is open.` : "The reef is glowing again. Lovely swimming!"
-      : level.puzzles
-        ? level.tideBarriers
-          ? `Find all pearls, solve ${level.puzzles.length} abaci, hide from sentries, and cross the tide gates.`
-          : `Find all pearls, solve ${level.puzzles.length} abaci, then reach the exit.`
-        : level.tideBarriers
-          ? "Gather pearls, move quietly or hide from sentries, and cross the tide gates."
-          : `${level.title}: find the three hidden pearls.`;
+    if (finished) {
+      objective.textContent = level.exit
+        ? `${level.title} complete! The exit is open.`
+        : "The reef is glowing again. Lovely swimming!";
+    } else if (level.puzzles && level.tideBarriers) {
+      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, hide from sentries, and cross the tide gates.`;
+    } else if (level.puzzles && level.hazards) {
+      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, avoid sentries and ruin hazards, then reach the exit.`;
+    } else if (level.puzzles) {
+      objective.textContent = `Find all pearls, solve ${level.puzzles.length} abaci, then reach the exit.`;
+    } else if (level.tideBarriers) {
+      objective.textContent = "Gather pearls, move quietly or hide from sentries, and cross the tide gates.";
+    } else {
+      objective.textContent = `${level.title}: find the three hidden pearls.`;
+    }
   }
 
   function updateStealthStatus() {
@@ -280,6 +373,10 @@
 
   function isTideBarrierOpen(barrier) {
     return ((hazardTime + barrier.phase) % barrier.period) < barrier.openDuration;
+  }
+
+  function isEnvironmentalHazardActive(hazard) {
+    return ((hazardTime + hazard.phase) % hazard.period) < hazard.activeDuration;
   }
 
   function nearestEnemy() {
@@ -346,6 +443,8 @@
     const nearbyEnemy = nearestEnemy();
     const tideBarrier = nearbyTideBarrier();
     const oceanCurrent = nearbyOceanCurrent();
+    const ruinHazard = nearbyEnvironmentalHazard();
+    const secretPassage = nearbySecretPassage();
     const level = levels[selectedLevel];
     const nearExit = level.exit
       && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62;
@@ -354,10 +453,14 @@
       const puzzle = level.puzzles.find((item) => item.id === activePuzzleId);
       const place = puzzle.selectedColumn === puzzle.columns.length - 1 ? "ONES" : "TENS";
       message = puzzle.feedback || `Abacus ${puzzle.id + 1} · ${place} · ←/→ column · ↑/↓ beads · E check`;
-    } else if (player.isHidden) {
-      message = "Hidden in the reef · press H to come out";
     } else if (finished) {
       message = "Exit reached · press R to explore again";
+    } else if (secretPassage) {
+      message = secretPassage.passage.discovered
+        ? `${player.isHidden ? "Hidden · " : ""}E · slip through the hidden ruin passage`
+        : `${player.isHidden ? "Hidden · " : ""}E · reveal the faint ruin passage`;
+    } else if (player.isHidden) {
+      message = "Hidden in the reef · press H to come out";
     } else if (alertMessage && hazardTime < alertExpiresAt) {
       message = alertMessage;
     } else if (nearbyPuzzle && nearbyPuzzle.distance < 70) {
@@ -375,6 +478,10 @@
       message = "A sentry heard movement · stay quiet or hide";
     } else if (tideBarrier && !isTideBarrierOpen(tideBarrier)) {
       message = "Tide barrier is surging · wait for the gap";
+    } else if (ruinHazard) {
+      message = isEnvironmentalHazardActive(ruinHazard)
+        ? "Ruin hazard active · keep clear"
+        : "Ruin hazard charging · time your crossing";
     } else if (nearbyEnemy && nearbyEnemy.distance < 100 && !player.isHidden) {
       message = "Robotic fish patrol nearby · hide with H";
     } else if (tideBarrier) {
@@ -447,9 +554,31 @@
       submitAbacus();
       return;
     }
-    if (player.isHidden || finished) return;
-
+    if (finished) return;
     const level = levels[selectedLevel];
+    const secretPassage = nearbySecretPassage();
+    if (secretPassage) {
+      const { passage, endpoint } = secretPassage;
+      if (!passage.discovered) {
+        passage.discovered = true;
+        alertMessage = "A hidden passage opens through the ruins!";
+        alertExpiresAt = hazardTime + 2.2;
+      } else {
+        const destination = passage[endpoint === "entrance" ? "exit" : "entrance"];
+        player.x = destination[0];
+        player.y = destination[1];
+        player.isHidden = false;
+        movementState = "idle";
+        playerSafeUntil = hazardTime + 1.2;
+        keys.clear();
+        alertMessage = "You slipped through the ancient passage";
+        alertExpiresAt = hazardTime + 1.8;
+      }
+      updateInteractionPrompt();
+      return;
+    }
+
+    if (player.isHidden) return;
     const puzzle = nearestPuzzle();
     if (puzzle && puzzle.distance < 70) {
       activePuzzleId = puzzle.puzzle.id;
@@ -612,11 +741,10 @@
     if (dx !== 0) enemy.direction = Math.sign(dx);
   }
 
-  function updateLevelTwo(deltaTime, previousPosition) {
+  function updateLevelHazards(deltaTime, previousPosition) {
     const level = levels[selectedLevel];
-    if (!level.enemies) return;
 
-    level.enemies.forEach((enemy) => {
+    (level.enemies || []).forEach((enemy) => {
       if (enemy.state === "patrol") {
         enemy.x += enemy.direction * enemy.speed * deltaTime;
         if (enemy.x < enemy.minX || enemy.x > enemy.maxX) {
@@ -677,7 +805,7 @@
       }
     });
 
-    for (const barrier of level.tideBarriers) {
+    for (const barrier of level.tideBarriers || []) {
       if (isTideBarrierOpen(barrier)) continue;
       const verticalOverlap = player.y >= barrier.top && player.y <= barrier.bottom;
       const horizontalOverlap = Math.abs(player.x - barrier.x) < barrier.width / 2 + player.radius;
@@ -690,6 +818,32 @@
       break;
     }
 
+    for (const hazard of level.hazards || []) {
+      if (!isEnvironmentalHazardActive(hazard)) continue;
+      const hazardTop = hazard.kind === "crusher"
+        ? hazard.bottom - hazard.blockHeight
+        : hazard.top;
+      const verticalOverlap = player.y + player.radius >= hazardTop
+        && player.y - player.radius <= hazard.bottom;
+      const horizontalOverlap = Math.abs(player.x - hazard.x) < hazard.width / 2 + player.radius;
+      if (!verticalOverlap || !horizontalOverlap) continue;
+
+      if (hazard.kind === "crusher") {
+        player.x = lastCheckpoint[0];
+        player.y = lastCheckpoint[1];
+        movementState = "idle";
+        keys.clear();
+        playerSafeUntil = hazardTime + 1.2;
+        alertMessage = "A ruin block crashed down · returned to the last marker";
+      } else {
+        const side = previousPosition.x <= hazard.x ? -1 : 1;
+        player.x = hazard.x + side * (hazard.width / 2 + player.radius + 2);
+        alertMessage = "An ancient vent erupted · wait for it to fade";
+      }
+      alertExpiresAt = hazardTime + 2.2;
+      break;
+    }
+
     if (level.checkpoints) {
       level.checkpoints.forEach((checkpoint) => {
         if (Math.hypot(player.x - checkpoint[0], player.y - checkpoint[1]) < 30) {
@@ -698,7 +852,7 @@
       });
     }
 
-    const caughtBySentry = hazardTime >= playerSafeUntil && !player.isHidden && level.enemies.some((enemy) =>
+    const caughtBySentry = hazardTime >= playerSafeUntil && !player.isHidden && (level.enemies || []).some((enemy) =>
       Math.hypot(player.x - enemy.x, player.y - enemy.y) < 30,
     );
     if (caughtBySentry) {
@@ -765,7 +919,7 @@
     player.y = Math.max(player.radius, Math.min(world.height - 42, player.y));
     const movedDistance = Math.hypot(player.x - previousPosition.x, player.y - previousPosition.y);
     updatePlayerNoise(movedDistance > 0.1, deltaTime);
-    updateLevelTwo(deltaTime, previousPosition);
+    updateLevelHazards(deltaTime, previousPosition);
 
     if (!reducedMotion) {
       bubbles.forEach((bubble) => {
@@ -824,7 +978,8 @@
     drawAnemone(623, 513, 18, "#ff75b5", 9);
     if (selectedLevel === 0) drawLevelOne();
     else if (selectedLevel === 1) drawLevelTwo();
-    else drawLevelThree();
+    else if (selectedLevel === 2) drawLevelThree();
+    else drawLevelFour();
   }
 
   function drawLevelOne() {
@@ -951,6 +1106,189 @@
 
     drawEntrance(level.spawn[0], level.spawn[1]);
     drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawLevelFour() {
+    const level = levels[3];
+    const route = [
+      [52, 455], [140, 455], [140, 420], [300, 420], [300, 350],
+      [390, 350], [465, 370], [600, 370], [600, 290], [690, 290],
+      [745, 330], [850, 330], [850, 410], [918, 448],
+    ];
+
+    context.save();
+    context.fillStyle = "rgba(25, 28, 57, 0.3)";
+    context.fillRect(0, 0, world.width, world.height);
+    level.ruinPillars.forEach(drawRuinPillar);
+    context.beginPath();
+    route.forEach(([x, y], index) => {
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.setLineDash([4, 10]);
+    context.strokeStyle = "rgba(255, 213, 135, 0.66)";
+    context.lineWidth = 3;
+    context.shadowColor = "#e7bb78";
+    context.shadowBlur = 10;
+    context.stroke();
+    context.restore();
+
+    level.platforms.forEach(drawRuinPlatform);
+    level.ladders.forEach((ladder) => drawLadder(ladder, "#c8b787"));
+    level.hidingSpots.forEach(drawHidingSpot);
+    level.hazards.forEach(drawRuinHazard);
+    level.secretPassages.forEach(drawSecretPassage);
+    drawEntrance(level.spawn[0], level.spawn[1]);
+    drawExit(level.exit.x, level.exit.y, exitIsOpen());
+  }
+
+  function drawRuinPillar(pillar, index) {
+    const width = index === 1 ? 46 : 54;
+    const stone = context.createLinearGradient(pillar.x - width / 2, 0, pillar.x + width / 2, 0);
+    stone.addColorStop(0, "rgba(46, 63, 83, 0.7)");
+    stone.addColorStop(0.5, "rgba(112, 126, 128, 0.66)");
+    stone.addColorStop(1, "rgba(43, 52, 75, 0.76)");
+    context.save();
+    context.fillStyle = stone;
+    context.fillRect(pillar.x - width / 2, pillar.top, width, pillar.bottom - pillar.top);
+    context.fillStyle = "rgba(190, 170, 127, 0.58)";
+    context.fillRect(pillar.x - width / 2 - 7, pillar.top + 6, width + 14, 11);
+    context.fillRect(pillar.x - width / 2 - 8, pillar.bottom - 12, width + 16, 12);
+    context.strokeStyle = "rgba(226, 209, 157, 0.3)";
+    context.lineWidth = 1;
+    for (let groove = -1; groove <= 1; groove += 1) {
+      context.beginPath();
+      context.moveTo(pillar.x + groove * 12, pillar.top + 24);
+      context.lineTo(pillar.x + groove * 12, pillar.bottom - 22);
+      context.stroke();
+    }
+    for (let glyphY = pillar.top + 48; glyphY < pillar.bottom - 28; glyphY += 66) {
+      context.strokeStyle = "rgba(238, 203, 123, 0.47)";
+      context.beginPath();
+      context.moveTo(pillar.x - 7, glyphY);
+      context.lineTo(pillar.x + 7, glyphY + 5);
+      context.lineTo(pillar.x - 2, glyphY + 11);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawRuinPlatform(platform, index) {
+    const stone = context.createLinearGradient(0, platform.y, 0, platform.y + 24);
+    stone.addColorStop(0, "#bea979");
+    stone.addColorStop(0.25, "#737c7c");
+    stone.addColorStop(1, "#39485d");
+    context.save();
+    context.shadowColor = "rgba(5, 15, 30, 0.72)";
+    context.shadowBlur = 14;
+    context.shadowOffsetY = 7;
+    context.fillStyle = stone;
+    context.beginPath();
+    context.moveTo(platform.x + 7, platform.y + 5);
+    context.lineTo(platform.x + 23, platform.y);
+    context.lineTo(platform.x + platform.width - 18, platform.y + 2);
+    context.lineTo(platform.x + platform.width - 4, platform.y + 9);
+    context.lineTo(platform.x + platform.width - 12, platform.y + 23);
+    context.lineTo(platform.x + 8, platform.y + 21);
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 0;
+    context.shadowOffsetY = 0;
+    context.strokeStyle = "rgba(255, 225, 160, 0.68)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(platform.x + 19, platform.y + 4);
+    context.lineTo(platform.x + platform.width - 20, platform.y + 5);
+    context.stroke();
+    context.strokeStyle = "rgba(37, 45, 59, 0.75)";
+    context.beginPath();
+    context.moveTo(platform.x + platform.width * 0.38, platform.y + 8);
+    context.lineTo(platform.x + platform.width * 0.4, platform.y + 15);
+    context.lineTo(platform.x + platform.width * 0.46, platform.y + 19);
+    context.moveTo(platform.x + platform.width * 0.78, platform.y + 8);
+    context.lineTo(platform.x + platform.width * 0.75, platform.y + 14);
+    context.stroke();
+    context.fillStyle = index % 2 ? "rgba(122, 224, 211, 0.72)" : "rgba(241, 197, 125, 0.72)";
+    context.beginPath();
+    context.arc(platform.x + platform.width / 2, platform.y + 5, 2.2, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawRuinHazard(hazard) {
+    const active = isEnvironmentalHazardActive(hazard);
+    context.save();
+    if (hazard.kind === "crusher") {
+      const blockY = active ? hazard.bottom - hazard.blockHeight : hazard.top + 8;
+      context.fillStyle = "rgba(28, 37, 55, 0.68)";
+      context.fillRect(hazard.x - hazard.width / 2 - 5, hazard.top, hazard.width + 10, hazard.bottom - hazard.top);
+      context.fillStyle = active ? "#b77768" : "#7c8581";
+      context.strokeStyle = active ? "#ffc397" : "#c2b58f";
+      context.lineWidth = 2;
+      context.fillRect(hazard.x - hazard.width / 2, blockY, hazard.width, hazard.blockHeight);
+      context.strokeRect(hazard.x - hazard.width / 2, blockY, hazard.width, hazard.blockHeight);
+      context.fillStyle = "rgba(241, 214, 161, 0.75)";
+      context.fillRect(hazard.x - hazard.width / 2 + 5, blockY + 8, hazard.width - 10, 3);
+      context.fillStyle = "#f4d28e";
+      context.font = "700 7px Trebuchet MS, sans-serif";
+      context.textAlign = "center";
+      context.fillText(active ? "CRUSH" : "BLOCK", hazard.x, hazard.top - 6);
+    } else {
+      context.fillStyle = "rgba(34, 57, 69, 0.62)";
+      context.fillRect(hazard.x - hazard.width / 2, hazard.top, hazard.width, hazard.bottom - hazard.top);
+      context.fillStyle = active ? "rgba(255, 143, 111, 0.38)" : "rgba(112, 219, 211, 0.13)";
+      context.shadowColor = active ? "#ff8f6f" : "#75e4d8";
+      context.shadowBlur = active ? 20 : 8;
+      context.fillRect(hazard.x - hazard.width / 2 + 7, hazard.top, hazard.width - 14, hazard.bottom - hazard.top);
+      context.shadowBlur = 0;
+      context.strokeStyle = active ? "rgba(255, 215, 170, 0.9)" : "rgba(157, 228, 213, 0.34)";
+      context.lineWidth = 2;
+      for (let y = hazard.top + 10; y < hazard.bottom; y += 24) {
+        const sway = active ? Math.sin(hazardTime * 8 + y) * 7 : 0;
+        context.beginPath();
+        context.moveTo(hazard.x + sway, y);
+        context.lineTo(hazard.x - sway, Math.min(hazard.bottom, y + 13));
+        context.stroke();
+      }
+      context.fillStyle = active ? "#ffd0a4" : "#a8e7d9";
+      context.font = "700 7px Trebuchet MS, sans-serif";
+      context.textAlign = "center";
+      context.fillText(active ? "VENT" : "COOL", hazard.x, hazard.top - 6);
+    }
+    context.restore();
+  }
+
+  function drawSecretPassage(passage) {
+    const endpoints = [passage.entrance, passage.exit];
+    context.save();
+    if (passage.discovered) {
+      context.beginPath();
+      context.moveTo(passage.entrance[0], passage.entrance[1]);
+      context.lineTo(passage.exit[0], passage.exit[1]);
+      context.setLineDash([3, 7]);
+      context.strokeStyle = "rgba(155, 244, 224, 0.72)";
+      context.lineWidth = 2;
+      context.shadowColor = "#82f4d4";
+      context.shadowBlur = 12;
+      context.stroke();
+      context.setLineDash([]);
+    }
+    endpoints.forEach(([x, y]) => {
+      const shimmer = 0.25 + (Math.sin(elapsed * 2.5 + x) + 1) * 0.12;
+      context.globalAlpha = passage.discovered ? 0.9 : shimmer;
+      context.strokeStyle = passage.discovered ? "#99f2d8" : "#e6ce91";
+      context.shadowColor = passage.discovered ? "#7af0d2" : "#dac383";
+      context.shadowBlur = passage.discovered ? 15 : 6;
+      context.lineWidth = passage.discovered ? 2.5 : 1.5;
+      context.beginPath();
+      context.arc(x, y, passage.discovered ? 17 : 9, Math.PI, 0);
+      context.stroke();
+      context.beginPath();
+      context.arc(x, y, 3, 0, Math.PI * 2);
+      context.fillStyle = passage.discovered ? "#b7ffe6" : "#efd99d";
+      context.fill();
+    });
+    context.restore();
   }
 
   function drawOceanCurrent(current, index) {
@@ -1888,9 +2226,7 @@
     if (isGuidedLevel()) {
       levels[selectedLevel].puzzles.forEach(drawAbacusPuzzle);
     }
-    if (selectedLevel === 1) {
-      levels[selectedLevel].enemies.forEach(drawRoboticFish);
-    }
+    (levels[selectedLevel].enemies || []).forEach(drawRoboticFish);
     pearls.forEach(drawPearl);
     drawExplorer();
 

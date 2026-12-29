@@ -18,7 +18,11 @@
         <p class="objective" id="objective" aria-live="polite">
           Explore the connected reef and reach the exit.
         </p>
-        <button id="menu-button" class="quiet-button" type="button">Main menu</button>
+        <div class="game-header-actions">
+          <p class="save-alert" id="save-alert" aria-live="polite" hidden></p>
+          <button id="pause-button" class="quiet-button" type="button" aria-label="Pause game">Pause</button>
+          <button id="menu-button" class="quiet-button" type="button">Main menu</button>
+        </div>
       </header>
 
       <section class="game-hud" id="game-hud" aria-label="Current dive status" hidden>
@@ -117,6 +121,30 @@
             <button id="level-intro-start" class="play-button level-intro-start" type="button">Dive in <span aria-hidden="true">→</span></button>
           </div>
         </section>
+        <section class="pause-screen" id="pause-screen" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+          <div class="pause-card">
+            <p class="story-kicker">DIVE PAUSED</p>
+            <h2 id="pause-title">Take a breather</h2>
+            <p>The tide and countdown are waiting while you pause.</p>
+            <div class="pause-actions">
+              <button id="resume-button" class="play-button" type="button">Resume dive</button>
+              <button id="pause-restart-button" type="button">Restart this level</button>
+              <button id="pause-menu-button" type="button">Main menu</button>
+            </div>
+          </div>
+        </section>
+        <section class="outcome-screen" id="outcome-screen" role="dialog" aria-modal="true" aria-labelledby="outcome-title" hidden>
+          <div class="outcome-card" id="outcome-card" data-result="victory">
+            <p class="story-kicker" id="outcome-kicker">REEF RESTORED</p>
+            <h2 id="outcome-title">Dive complete!</h2>
+            <p id="outcome-copy">The reef is glowing again.</p>
+            <div class="outcome-actions">
+              <button id="outcome-primary" class="play-button" type="button">Next reef</button>
+              <button id="outcome-replay" type="button">Replay this level</button>
+              <button id="outcome-menu" type="button">Main menu</button>
+            </div>
+          </div>
+        </section>
         <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
           <div class="menu-top">
             <div class="menu-copy">
@@ -149,7 +177,7 @@
                 <button class="level-card" type="button" data-level="1" aria-pressed="false">
                   <span class="level-number">02</span>
                   <span class="level-name">Twilight garden</span>
-                  <span class="level-detail">Sentries &amp; abaci</span>
+                  <span class="level-detail">One sentry &amp; abaci</span>
                 </button>
                 <button class="level-card" type="button" data-level="2" aria-pressed="false">
                   <span class="level-number">03</span>
@@ -170,9 +198,10 @@
             </div>
 
             <div class="menu-actions">
+              <p class="save-status" id="save-status" aria-live="polite">Progress saves automatically on this device.</p>
               <button id="play-button" class="play-button" type="button">
                 <span class="play-icon" aria-hidden="true">▶</span>
-                <span>Play adventure</span>
+                <span id="play-button-label">Play adventure</span>
                 <span class="play-arrow" aria-hidden="true">→</span>
               </button>
               <nav class="menu-links" aria-label="More game information">
@@ -188,8 +217,8 @@
       </section>
 
       <footer class="game-footer" hidden>
-        <p>Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>W</kbd>/<kbd>S</kbd> climb beside ladders · <kbd>S</kbd> crouch on the seabed · <kbd>H</kbd> hide near cover · <kbd>E</kbd> interact · <kbd>R</kbd> restart</p>
-        <button id="restart" type="button">Start over</button>
+        <p>Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>W</kbd>/<kbd>S</kbd> climb beside ladders · <kbd>S</kbd> crouch on the seabed · <kbd>H</kbd> hide near cover · <kbd>E</kbd> interact · <kbd>P</kbd> pause · <kbd>Esc</kbd> pause / close abacus · <kbd>R</kbd> restart</p>
+        <button id="restart" type="button">Restart level</button>
       </footer>
     </main>
 
@@ -201,10 +230,10 @@
       <h2>How to play</h2>
       <p>Follow the glowing route from the entrance across connected platforms. Use <kbd>W</kbd> beside a ladder to climb; platforms catch you when you land. Solve the abaci to open each reef exit.</p>
       <p>In Sunlit Shallows, climb between the reef shelves, solve both abaci, and enter the exit gate.</p>
-      <p>In Twilight Garden, solve two abaci while moving quietly around sentries and crossing the tide gates. Watch for the yellow warning flash, wait until each gate is fully open, and cross before its closing warning. Crouch with <kbd>S</kbd> or hide with <kbd>H</kbd> in marked cover.</p>
+      <p>In Twilight Garden, solve two abaci while moving quietly around the robotic fish and crossing the tide gates. Watch for the yellow warning flash, wait until each gate is fully open, and cross before its closing warning. Crouch with <kbd>S</kbd> or hide with <kbd>H</kbd> in marked cover.</p>
       <p>In Moonlit Cove, follow the linked platform sections, climb the ladders, ride or resist the ocean currents, solve three abaci, and reach the exit.</p>
-      <p>In Abyssal Ruins, solve three carry-heavy abaci, avoid robotic sentries and timed ruin hazards, and inspect faint glyphs with <kbd>E</kbd> to uncover hidden passages.</p>
-      <p>In Coral Heart Sanctuary, solve four carry-focused abaci before time runs out. Visit the central master ledger, then awaken the coral heart to complete the dive.</p>
+      <p>In Abyssal Ruins, solve three friendly no-carry sums, avoid robotic sentries and timed ruin hazards, and inspect faint glyphs with <kbd>E</kbd> to uncover hidden passages.</p>
+      <p>In Coral Heart Sanctuary, solve four no-carry sums before time runs out. Visit the central master ledger, then awaken the coral heart to complete the dive.</p>
       <div class="control-guide">
         <span>Move</span>
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
@@ -220,6 +249,10 @@
       <div class="control-guide">
         <span>Interact</span>
         <span><kbd>E</kbd> interact / restore · <kbd>H</kbd> hide · <kbd>R</kbd> restart</span>
+      </div>
+      <div class="control-guide">
+        <span>Pause</span>
+        <span><kbd>P</kbd> pause and resume · <kbd>Esc</kbd> pause or close an open abacus</span>
       </div>
       <p class="dialog-note">Abacus columns show tens and ones. The upper bead counts five; each lower bead counts one.</p>
       <p class="dialog-note">Choose a dive, then press Play adventure when you are ready.</p>

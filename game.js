@@ -9,6 +9,22 @@
   const puzzleTargets = document.querySelector("#puzzle-targets");
   const objective = document.querySelector("#objective");
   const restartButton = document.querySelector("#restart");
+  const saveAlert = document.querySelector("#save-alert");
+  const pauseButton = document.querySelector("#pause-button");
+  const pauseScreen = document.querySelector("#pause-screen");
+  const resumeButton = document.querySelector("#resume-button");
+  const pauseRestartButton = document.querySelector("#pause-restart-button");
+  const pauseMenuButton = document.querySelector("#pause-menu-button");
+  const outcomeScreen = document.querySelector("#outcome-screen");
+  const outcomeCard = document.querySelector("#outcome-card");
+  const outcomeKicker = document.querySelector("#outcome-kicker");
+  const outcomeTitle = document.querySelector("#outcome-title");
+  const outcomeCopy = document.querySelector("#outcome-copy");
+  const outcomePrimaryButton = document.querySelector("#outcome-primary");
+  const outcomeReplayButton = document.querySelector("#outcome-replay");
+  const outcomeMenuButton = document.querySelector("#outcome-menu");
+  const saveStatus = document.querySelector("#save-status");
+  const playButtonLabel = document.querySelector("#play-button-label");
   const interactionPrompt = document.querySelector("#interaction-prompt");
   const stealthStatus = document.querySelector("#stealth-status");
   const noiseLevelLabel = document.querySelector("#noise-level-label");
@@ -39,6 +55,14 @@
   const audioStatus = document.querySelector("#audio-status");
 
   const world = { width: 960, height: 540 };
+  const saveKey = "coral-abacus-progress-v1";
+  const levelCardDetails = [
+    "Warm & welcoming",
+    "One sentry & abaci",
+    "Currents & three abaci",
+    "Sentries & hidden routes",
+    "Four abaci · timed finale",
+  ];
   const keys = new Set();
   const glowParticles = [];
   const openingStory = [
@@ -57,7 +81,7 @@
   ];
   const levelIntroductions = [
     "Follow the lantern path over sunlit shelves. Two friendly sums open the reef gate.",
-    "Keep quiet near the sentries and watch for each tide gate's opening. Both beacons use simple sums.",
+    "Keep quiet near the robotic fish and watch for each tide gate's opening. Both beacons use simple sums.",
     "Cross three connected terraces, use the currents, and light each section's abacus beacon.",
     "Timed vents guard the ruins. Take the safe routes, find the hidden passages, and solve three small sums.",
     "The sanctuary clock is running. Solve four no-carry sums, balance the central ledger, and awaken the heart.",
@@ -130,7 +154,6 @@
       ],
       enemies: [
         { x: 224, startX: 224, y: 384, baseY: 384, minX: 174, maxX: 286, speed: 48, direction: 1, startDirection: 1, visionRange: 110, viewAngle: 0.3, scanSweep: 0.4, chaseSpeed: 108, searchSpeed: 72, searchDuration: 2.4, hearingRange: 230, noiseThreshold: 0.25, investigateSpeed: 88, investigateDuration: 3.2, phase: 0 },
-        { x: 698, startX: 698, y: 243, baseY: 243, minX: 648, maxX: 752, speed: 56, direction: -1, startDirection: -1, visionRange: 165, viewAngle: 0.34, scanSweep: 0.5, chaseSpeed: 112, searchSpeed: 76, searchDuration: 2.6, hearingRange: 210, noiseThreshold: 0.25, investigateSpeed: 92, investigateDuration: 3.4, phase: 1.7 },
       ],
       checkpoints: [[56, 450], [375, 397], [615, 450], [615, 397], [615, 327], [835, 450]],
       exit: { x: 918, y: 448 },
@@ -262,7 +285,14 @@
       exit: { x: 480, y: 472 },
     },
   ];
-  let selectedLevel = 0;
+  let saveErrorMessage = "";
+  const savedProgress = loadSavedProgress();
+  let selectedLevel = savedProgress.currentLevel;
+  openingStorySeen = selectedLevel > 0
+    || savedProgress.completedLevels.length > 0
+    || savedProgress.levels[selectedLevel].puzzles.some((puzzle) =>
+      puzzle.solved || puzzle.columns.some((digit) => digit !== 0),
+    );
   let activePuzzleId = null;
   let lastCheckpoint = [...(levels[selectedLevel].spawn || [120, 270])];
   let hazardTime = 0;
@@ -304,6 +334,7 @@
   let lastTime = 0;
   let elapsed = 0;
   let finished = false;
+  let paused = false;
   let timeExpired = false;
   let timeRemaining = 0;
   let displayedTime = null;
@@ -313,6 +344,184 @@
   let reducedMotion = false;
   let movementState = "idle";
   let facing = 1;
+
+  function createDefaultSaveData() {
+    return {
+      version: 1,
+      unlockedLevel: 0,
+      currentLevel: 0,
+      completedLevels: [],
+      levels: levels.map((level) => ({
+        ledgerBalanced: false,
+        puzzles: (level.puzzles || []).map(() => ({ solved: false, columns: [0, 0] })),
+      })),
+    };
+  }
+
+  function loadSavedProgress() {
+    const defaults = createDefaultSaveData();
+    try {
+      const serialized = window.localStorage.getItem(saveKey);
+      if (serialized === null) return defaults;
+      const stored = JSON.parse(serialized);
+      if (
+        !stored
+        || typeof stored !== "object"
+        || stored.version !== 1
+        || !Number.isInteger(stored.unlockedLevel)
+        || !Number.isInteger(stored.currentLevel)
+        || !Array.isArray(stored.completedLevels)
+        || !Array.isArray(stored.levels)
+        || stored.levels.length !== levels.length
+      ) {
+        throw new Error("The saved progress format is not recognized.");
+      }
+
+      const restored = createDefaultSaveData();
+      const completedCandidates = new Set(stored.completedLevels.filter((index) =>
+        Number.isInteger(index) && index >= 0 && index < levels.length,
+      ));
+      while (
+        restored.completedLevels.length < levels.length
+        && completedCandidates.has(restored.completedLevels.length)
+      ) {
+        restored.completedLevels.push(restored.completedLevels.length);
+      }
+      restored.unlockedLevel = Math.min(restored.completedLevels.length, levels.length - 1);
+
+      levels.forEach((level, levelIndex) => {
+        const storedLevel = stored.levels[levelIndex];
+        if (
+          !storedLevel
+          || typeof storedLevel !== "object"
+          || !Array.isArray(storedLevel.puzzles)
+          || storedLevel.puzzles.length !== (level.puzzles || []).length
+        ) {
+          throw new Error(`Saved data for level ${levelIndex + 1} is incomplete.`);
+        }
+        restored.levels[levelIndex].ledgerBalanced = storedLevel.ledgerBalanced === true;
+        (level.puzzles || []).forEach((puzzle, puzzleIndex) => {
+          const storedPuzzle = storedLevel.puzzles[puzzleIndex];
+          if (!storedPuzzle || typeof storedPuzzle !== "object") return;
+          const validColumns = Array.isArray(storedPuzzle.columns)
+            && storedPuzzle.columns.length === puzzle.columns.length
+            && storedPuzzle.columns.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
+          const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+          const storedValue = validColumns
+            ? storedPuzzle.columns.reduce((value, digit) => value * 10 + digit, 0)
+            : -1;
+          restored.levels[levelIndex].puzzles[puzzleIndex] = {
+            solved: storedPuzzle.solved === true && storedValue === target,
+            columns: validColumns ? [...storedPuzzle.columns] : [0, 0],
+          };
+        });
+      });
+
+      restored.currentLevel = Math.max(
+        0,
+        Math.min(restored.unlockedLevel, levels.length - 1, stored.currentLevel),
+      );
+      return restored;
+    } catch (error) {
+      saveErrorMessage = `Saved progress could not be loaded: ${error.message}`;
+      return defaults;
+    }
+  }
+
+  function applySavedLevelProgress(levelIndex) {
+    const level = levels[levelIndex];
+    const savedLevel = savedProgress.levels[levelIndex];
+    (level.puzzles || []).forEach((puzzle, puzzleIndex) => {
+      const savedPuzzle = savedLevel.puzzles[puzzleIndex];
+      puzzle.solved = savedPuzzle.solved;
+      puzzle.columns = [...savedPuzzle.columns];
+      puzzle.selectedColumn = puzzle.columns.length - 1;
+      puzzle.solvedAt = null;
+      puzzle.feedback = "";
+    });
+    masterLedgerActivated = savedLevel.ledgerBalanced && allPuzzleSolutionsValid(level);
+  }
+
+  function isSavedLevelComplete(levelIndex) {
+    const level = levels[levelIndex];
+    const savedLevel = savedProgress.levels[levelIndex];
+    return (level.puzzles || []).every((puzzle, puzzleIndex) => {
+      const savedPuzzle = savedLevel.puzzles[puzzleIndex];
+      const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      const value = savedPuzzle.columns.reduce((total, digit) => total * 10 + digit, 0);
+      return savedPuzzle.solved && value === target;
+    }) && (!level.masterLedger || savedLevel.ledgerBalanced);
+  }
+
+  function saveProgress(currentLevel) {
+    const level = levels[selectedLevel];
+    const savedLevel = savedProgress.levels[selectedLevel];
+    savedLevel.ledgerBalanced = masterLedgerActivated;
+    savedLevel.puzzles = (level.puzzles || []).map((puzzle) => ({
+      solved: puzzle.solved,
+      columns: [...puzzle.columns],
+    }));
+    savedProgress.currentLevel = Math.max(
+      0,
+      Math.min(savedProgress.unlockedLevel, levels.length - 1, currentLevel),
+    );
+    try {
+      window.localStorage.setItem(saveKey, JSON.stringify(savedProgress));
+      saveErrorMessage = "";
+    } catch (error) {
+      saveErrorMessage = `Progress could not be saved: ${error.message}`;
+    }
+    refreshProgressMenu();
+  }
+
+  function refreshProgressMenu() {
+    const cards = document.querySelectorAll(".level-card");
+    cards.forEach((card, index) => {
+      const unlocked = index <= savedProgress.unlockedLevel;
+      const completed = savedProgress.completedLevels.includes(index);
+      const detail = card.querySelector(".level-detail");
+      card.disabled = !unlocked;
+      card.classList.toggle("is-selected", index === selectedLevel);
+      card.classList.toggle("is-complete", completed);
+      card.setAttribute("aria-pressed", String(index === selectedLevel));
+      card.setAttribute("aria-label", `${levels[index].title}, ${completed ? "complete" : unlocked ? "unlocked" : "locked"}`);
+      detail.textContent = completed
+        ? "Dive complete"
+        : unlocked
+          ? levelCardDetails[index]
+          : "Locked · finish the prior dive";
+    });
+
+    const hasCurrentProgress = savedProgress.levels[selectedLevel].puzzles.some((puzzle) =>
+      puzzle.solved || puzzle.columns.some((digit) => digit !== 0),
+    ) || savedProgress.levels[selectedLevel].ledgerBalanced;
+    const completed = savedProgress.completedLevels.includes(selectedLevel);
+    if (completed && isSavedLevelComplete(selectedLevel)) {
+      playButtonLabel.textContent = "Replay dive";
+    } else if (
+      hasCurrentProgress
+      || (!completed && savedProgress.completedLevels.length > 0 && savedProgress.currentLevel === selectedLevel)
+    ) {
+      playButtonLabel.textContent = "Continue saved dive";
+    } else if (completed) {
+      playButtonLabel.textContent = "Replay dive";
+    } else {
+      playButtonLabel.textContent = "Play adventure";
+    }
+
+    if (saveErrorMessage) {
+      saveStatus.dataset.state = "error";
+      saveStatus.textContent = saveErrorMessage;
+      saveAlert.textContent = saveErrorMessage;
+      saveAlert.hidden = false;
+      return;
+    }
+    saveAlert.hidden = true;
+    saveStatus.dataset.state = "saved";
+    saveStatus.textContent = savedProgress.completedLevels.length
+      ? `Saved on this device · ${savedProgress.completedLevels.length} / ${levels.length} dives complete`
+      : "Progress saves automatically on this device.";
+  }
 
   function initializeAudio() {
     if (!audioEnabled) return false;
@@ -462,6 +671,7 @@
     levelIntro.hidden = true;
     mainMenu.hidden = true;
     playGameSound("page");
+    storyContinueButton.focus();
   }
 
   function showLevelIntro() {
@@ -477,6 +687,7 @@
       : `Solve ${level.puzzles.length} gentle ${level.puzzles.length === 1 ? "abacus" : "abaci"} and reach the exit.`;
     levelIntro.hidden = false;
     playGameSound("page");
+    levelIntroStartButton.focus();
   }
 
   function spawnGlowBurst(x, y, colors) {
@@ -579,7 +790,7 @@
       : null;
   }
 
-  function resetGame() {
+  function resetGame(restoreProgress) {
     const spawn = levels[selectedLevel].spawn || [120, 270];
     player.x = spawn[0];
     player.y = spawn[1];
@@ -587,6 +798,7 @@
     movementState = "idle";
     facing = 1;
     activePuzzleId = null;
+    paused = false;
     hazardTime = 0;
     diveTime = 0;
     timeRemaining = levels[selectedLevel].timeLimit || 0;
@@ -602,16 +814,21 @@
     alertMessage = "";
     alertExpiresAt = 0;
     glowParticles.length = 0;
-    levels.forEach((level) => {
-      if (!level.puzzles) return;
-      level.puzzles.forEach((puzzle) => {
+    pauseScreen.hidden = true;
+    outcomeScreen.hidden = true;
+    document.body.classList.remove("is-paused");
+    if (restoreProgress) {
+      applySavedLevelProgress(selectedLevel);
+    } else {
+      (levels[selectedLevel].puzzles || []).forEach((puzzle) => {
         puzzle.columns.fill(0);
         puzzle.selectedColumn = puzzle.columns.length - 1;
         puzzle.solved = false;
         puzzle.solvedAt = null;
         puzzle.feedback = "";
       });
-    });
+      masterLedgerActivated = false;
+    }
     levels.forEach((level) => {
       if (!level.enemies) return;
       level.enemies.forEach((enemy) => {
@@ -680,9 +897,11 @@
     } else if (level.masterLedger) {
       objective.textContent = "Solve four abaci and balance the central master ledger before time runs out.";
     } else if (level.puzzles && level.tideBarriers) {
-      objective.textContent = `Solve ${level.puzzles.length} abaci, move quietly around sentries, cross the tide gates, and reach the exit.`;
+      const sentries = (level.enemies || []).length === 1 ? "the robotic fish" : "robotic sentries";
+      objective.textContent = `Solve ${level.puzzles.length} abaci, move quietly around ${sentries}, cross the tide gates, and reach the exit.`;
     } else if (level.puzzles && level.hazards) {
-      objective.textContent = `Solve ${level.puzzles.length} abaci, avoid sentries and ruin hazards, then reach the exit.`;
+      const sentries = (level.enemies || []).length === 1 ? "the robotic fish" : "robotic sentries";
+      objective.textContent = `Solve ${level.puzzles.length} abaci, avoid ${sentries} and ruin hazards, then reach the exit.`;
     } else if (level.puzzles) {
       objective.textContent = `Solve ${level.puzzles.length} abaci, then reach the exit.`;
     } else if (level.tideBarriers) {
@@ -795,8 +1014,16 @@
   function exitIsOpen() {
     const level = levels[selectedLevel];
     if (!level.exit) return false;
+    if (!allPuzzleSolutionsValid(level)) return false;
     if (level.masterLedger) return masterLedgerActivated;
-    return !level.puzzles || level.puzzles.every((puzzle) => puzzle.solved);
+    return true;
+  }
+
+  function allPuzzleSolutionsValid(level) {
+    return (level.puzzles || []).every((puzzle) => {
+      const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      return puzzle.solved && abacusValue(puzzle) === target;
+    });
   }
 
   function isTideBarrierOpen(barrier) {
@@ -932,7 +1159,7 @@
       const targetTens = Math.floor(target / 10);
       const targetOnes = target % 10;
       const place = puzzle.selectedColumn === puzzle.columns.length - 1 ? "ONES" : "TENS";
-      message = puzzle.feedback || `Target ${target} · ${targetTens} tens + ${targetOnes} ones · ${place} · ←/→ column · ↑/↓ beads · E check`;
+      message = puzzle.feedback || `Target ${target} · ${targetTens} tens + ${targetOnes} ones · ${place} · ←/→ column · ↑/↓ beads · E check · Esc close`;
     } else if (timeExpired) {
       message = "Time's up · press R to restart the restoration challenge";
     } else if (finished) {
@@ -993,7 +1220,10 @@
 
   function exitLockedMessage() {
     const puzzles = levels[selectedLevel].puzzles || [];
-    const missingPuzzles = puzzles.filter((puzzle) => !puzzle.solved).length;
+    const missingPuzzles = puzzles.filter((puzzle) => {
+      const target = puzzle.addends.reduce((sum, addend) => sum + addend, 0);
+      return !puzzle.solved || abacusValue(puzzle) !== target;
+    }).length;
     if (!missingPuzzles && levels[selectedLevel].masterLedger && !masterLedgerActivated) {
       return "Exit sealed · balance the master ledger";
     }
@@ -1015,6 +1245,7 @@
       alertExpiresAt = hazardTime + 2.6;
       spawnGlowBurst(puzzle.x, puzzle.y + 71);
       playGameSound("solve");
+      saveProgress(selectedLevel);
       updateHud();
     } else {
       const tens = Math.floor(target / 10);
@@ -1033,6 +1264,7 @@
     if (nextValue !== puzzle.columns[column]) playGameSound("bead");
     puzzle.columns[column] = nextValue;
     puzzle.feedback = "";
+    saveProgress(selectedLevel);
     updateInteractionPrompt();
   }
 
@@ -1042,6 +1274,7 @@
     const nextColumn = Math.max(0, Math.min(puzzle.columns.length - 1, puzzle.selectedColumn + amount));
     if (nextColumn !== puzzle.selectedColumn) playGameSound("bead");
     puzzle.selectedColumn = nextColumn;
+    saveProgress(selectedLevel);
     updateInteractionPrompt();
   }
 
@@ -1092,7 +1325,10 @@
     }
 
     if (level.masterLedger && nearbyMasterLedger()) {
-      const unsolved = level.puzzles.filter((item) => !item.solved).length;
+      const unsolved = level.puzzles.filter((item) => {
+        const target = item.addends.reduce((sum, addend) => sum + addend, 0);
+        return !item.solved || abacusValue(item) !== target;
+      }).length;
       if (unsolved) {
         alertMessage = `Ledger incomplete · solve ${unsolved} more abac${unsolved === 1 ? "us" : "i"}`;
       } else {
@@ -1100,6 +1336,8 @@
         alertMessage = "Master ledger balanced · restore the coral heart!";
         spawnGlowBurst(level.masterLedger.x, level.masterLedger.y);
         playGameSound("solve");
+        saveData.levels[selectedLevel].ledgerBalanced = true;
+        saveProgress(selectedLevel);
         updateHud();
       }
       alertExpiresAt = hazardTime + 2.4;
@@ -1108,13 +1346,14 @@
     }
 
     if (level.restorationCore && nearbyRestorationCore()) {
-      if (masterLedgerActivated) {
-        finished = true;
+      if (exitIsOpen()) {
         spawnGlowBurst(level.restorationCore.x, level.restorationCore.y, ["#ffef9f", "#ff9ed8", "#a0ffdd"]);
         playGameSound("restore");
-        updateHud();
+        completeCurrentLevel();
       } else {
-        alertMessage = "The coral heart awaits a balanced master ledger";
+        alertMessage = masterLedgerActivated
+          ? "The coral heart needs every abacus correctly balanced"
+          : "The coral heart awaits a balanced master ledger";
         alertExpiresAt = hazardTime + 2.4;
       }
       updateInteractionPrompt();
@@ -1123,10 +1362,9 @@
 
     if (level.exit && Math.hypot(player.x - level.exit.x, player.y - level.exit.y) < 62) {
       if (exitIsOpen()) {
-        finished = true;
         spawnGlowBurst(level.exit.x, level.exit.y);
         playGameSound("solve");
-        updateHud();
+        completeCurrentLevel();
       } else {
         interactionPrompt.textContent = exitLockedMessage();
       }
@@ -1151,40 +1389,154 @@
 
   function chooseLevel(index) {
     if (!Number.isInteger(index) || !levels[index]) return;
+    if (index > savedProgress.unlockedLevel) {
+      saveStatus.textContent = "Finish the previous dive to unlock this reef.";
+      return;
+    }
     selectedLevel = index;
-    document.querySelectorAll(".level-card").forEach((card, cardIndex) => {
-      const selected = cardIndex === selectedLevel;
-      card.classList.toggle("is-selected", selected);
-      card.setAttribute("aria-pressed", String(selected));
-    });
-    resetGame();
+    resetGame(true);
+    saveProgress(index);
   }
 
-  function startGame() {
+  function showPauseMenu() {
+    if (!document.body.classList.contains("is-playing") || finished || timeExpired || paused) return;
+    paused = true;
     keys.clear();
+    pauseScreen.hidden = false;
+    document.body.classList.add("is-paused");
+    resumeButton.focus();
+  }
+
+  function trapOverlayFocus(overlay, event) {
+    const buttons = [...overlay.querySelectorAll("button:not([hidden]):not(:disabled)")];
+    if (!buttons.length) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function resumeGame() {
+    paused = false;
+    keys.clear();
+    pauseScreen.hidden = true;
+    document.body.classList.remove("is-paused");
+    pauseButton.focus();
+  }
+
+  function showOutcome(isVictory) {
+    paused = false;
+    pauseScreen.hidden = true;
+    document.body.classList.remove("is-paused");
+    outcomeCard.dataset.result = isVictory ? "victory" : "failure";
+    if (isVictory) {
+      outcomeKicker.textContent = selectedLevel === levels.length - 1 ? "RESTORATION COMPLETE" : "REEF RESTORED";
+      outcomeTitle.textContent = selectedLevel === levels.length - 1
+        ? "The Coral Heart is alive!"
+        : `${levels[selectedLevel].title} complete!`;
+      outcomeCopy.textContent = selectedLevel === levels.length - 1
+        ? `You restored the final reef and brought the current home. ${saveErrorMessage || "Your adventure progress is saved on this device."}`
+        : `${levels[selectedLevel + 1].title} is now open. ${saveErrorMessage || "Your progress has been saved."}`;
+      outcomePrimaryButton.textContent = selectedLevel === levels.length - 1 ? "Replay final dive" : "Next reef";
+      outcomeReplayButton.hidden = selectedLevel === levels.length - 1;
+    } else {
+      outcomeKicker.textContent = "DIVE OVER";
+      outcomeTitle.textContent = "The countdown ran out";
+      outcomeCopy.textContent = saveErrorMessage
+        ? `Restart the dive and try the sanctuary again. ${saveErrorMessage}`
+        : "Your solved abaci are saved. Restart the dive and try the sanctuary again.";
+      outcomePrimaryButton.textContent = "Restart level";
+      outcomeReplayButton.hidden = true;
+    }
+    outcomeScreen.hidden = false;
+    outcomePrimaryButton.focus();
+  }
+
+  function completeCurrentLevel() {
+    const level = levels[selectedLevel];
+    if (!allPuzzleSolutionsValid(level) || (level.masterLedger && !masterLedgerActivated)) {
+      alertMessage = "The reef gate is still sealed · verify every abacus and balance the ledger";
+      alertExpiresAt = hazardTime + 2.8;
+      updateInteractionPrompt();
+      return;
+    }
+    finished = true;
+    if (!savedProgress.completedLevels.includes(selectedLevel)) {
+      savedProgress.completedLevels.push(selectedLevel);
+    }
+    savedProgress.unlockedLevel = Math.max(
+      savedProgress.unlockedLevel,
+      Math.min(selectedLevel + 1, levels.length - 1),
+    );
+    const nextLevel = Math.min(selectedLevel + 1, levels.length - 1);
+    saveProgress(nextLevel);
+    updateHud();
+    showOutcome(true);
+  }
+
+  function advanceToNextLevel() {
+    if (selectedLevel >= levels.length - 1) {
+      restartCurrentLevel();
+      return;
+    }
+    const nextLevel = selectedLevel + 1;
+    returnToMenu();
+    chooseLevel(nextLevel);
+    showLevelIntro();
+  }
+
+  function restartCurrentLevel() {
+    startGame(false);
+  }
+
+  function startGame(restoreProgress) {
+    keys.clear();
+    pauseScreen.hidden = true;
+    outcomeScreen.hidden = true;
+    paused = false;
     interactionPrompt.hidden = false;
     storyScreen.hidden = true;
     levelIntro.hidden = true;
-    resetGame();
+    resetGame(restoreProgress !== false);
     mainMenu.hidden = true;
     gameHeader.hidden = false;
     gameHud.hidden = false;
     gameFooter.hidden = false;
+    document.body.classList.remove("is-paused");
     document.body.classList.add("is-playing");
+    saveProgress(selectedLevel);
     spawnGlowBurst(player.x, player.y, ["#a0ffdd", "#ffe29a"]);
     playGameSound("start");
   }
 
   function returnToMenu() {
+    const levelWasCompleted = finished;
+    if (!finished && !timeExpired && document.body.classList.contains("is-playing")) {
+      saveProgress(selectedLevel);
+    }
     keys.clear();
+    paused = false;
     interactionPrompt.hidden = true;
     storyScreen.hidden = true;
     levelIntro.hidden = true;
+    pauseScreen.hidden = true;
+    outcomeScreen.hidden = true;
     mainMenu.hidden = false;
     gameHeader.hidden = true;
     gameHud.hidden = true;
     gameFooter.hidden = true;
-    document.body.classList.remove("is-playing");
+    document.body.classList.remove("is-playing", "is-paused");
+    if (levelWasCompleted && savedProgress.currentLevel !== selectedLevel) {
+      selectedLevel = savedProgress.currentLevel;
+      resetGame(true);
+    }
+    refreshProgressMenu();
+    document.querySelector("#play-button").focus();
   }
 
   function isNearKelp() {
@@ -1469,6 +1821,7 @@
         movementState = "idle";
         updateHud();
         updateInteractionPrompt();
+        showOutcome(false);
         return;
       }
     }
@@ -2941,39 +3294,17 @@
     (levels[selectedLevel].enemies || []).forEach(drawRoboticFish);
     drawGlowParticles();
     drawExplorer();
-
-    if (finished || timeExpired) {
-      context.fillStyle = "rgba(3, 32, 54, 0.55)";
-      context.fillRect(0, 0, world.width, world.height);
-      context.textAlign = "center";
-      context.fillStyle = timeExpired ? "#ffb8a8" : "#b8ffd8";
-      context.font = "700 36px Trebuchet MS, sans-serif";
-      const completionTitle = timeExpired
-        ? "TIME'S UP"
-        : levels[selectedLevel].restorationCore
-          ? "REEF RESTORED!"
-          : `Level ${selectedLevel + 1} complete!`;
-      context.fillText(completionTitle, world.width / 2, world.height / 2);
-      context.fillStyle = "#e9fbff";
-      context.font = "18px Trebuchet MS, sans-serif";
-      const completionMessage = timeExpired
-        ? "Press R to restart the restoration challenge"
-        : levels[selectedLevel].restorationCore
-          ? "The coral heart is alive again. Thank you, explorer!"
-          : levels[selectedLevel].exit
-            ? "The reef gate is open. Well explored!"
-            : "Press Start over to swim again";
-      context.fillText(completionMessage, world.width / 2, world.height / 2 + 34);
-    }
   }
 
   function frame(timestamp) {
     const deltaTime = Math.min((timestamp - lastTime) / 1000 || 0, 0.05);
     lastTime = timestamp;
-    hazardTime += deltaTime;
-    if (!reducedMotion) elapsed += deltaTime;
-    update(deltaTime);
-    updateGlowParticles(deltaTime);
+    if (!paused) {
+      if (!finished && !timeExpired) hazardTime += deltaTime;
+      if (!reducedMotion) elapsed += deltaTime;
+      update(deltaTime);
+      updateGlowParticles(deltaTime);
+    }
     draw();
     window.requestAnimationFrame(frame);
   }
@@ -2993,7 +3324,21 @@
     }
   });
   storySkipButton.addEventListener("click", showLevelIntro);
-  levelIntroStartButton.addEventListener("click", startGame);
+  levelIntroStartButton.addEventListener("click", () => {
+    const replayingCompletedDive = savedProgress.completedLevels.includes(selectedLevel)
+      && isSavedLevelComplete(selectedLevel);
+    startGame(!replayingCompletedDive);
+  });
+  pauseButton.addEventListener("click", showPauseMenu);
+  resumeButton.addEventListener("click", resumeGame);
+  pauseRestartButton.addEventListener("click", restartCurrentLevel);
+  pauseMenuButton.addEventListener("click", returnToMenu);
+  outcomePrimaryButton.addEventListener("click", () => {
+    if (timeExpired || selectedLevel === levels.length - 1) restartCurrentLevel();
+    else advanceToNextLevel();
+  });
+  outcomeReplayButton.addEventListener("click", restartCurrentLevel);
+  outcomeMenuButton.addEventListener("click", returnToMenu);
   document.querySelector("#menu-button").addEventListener("click", returnToMenu);
   document.querySelectorAll(".level-card").forEach((card) => {
     card.addEventListener("click", () => chooseLevel(Number(card.dataset.level)));
@@ -3024,9 +3369,32 @@
   window.addEventListener("keydown", (event) => {
     if (!document.body.classList.contains("is-playing")) return;
     const key = event.key.toLowerCase();
+    if (paused) {
+      if (key === "tab") {
+        trapOverlayFocus(pauseScreen, event);
+        return;
+      }
+      if (key === "escape" || key === "p") {
+        event.preventDefault();
+        resumeGame();
+      } else if (key === "r" && !event.repeat) {
+        event.preventDefault();
+        restartCurrentLevel();
+      }
+      return;
+    }
+    if (key === "p" || (key === "escape" && activePuzzleId === null)) {
+      event.preventDefault();
+      showPauseMenu();
+      return;
+    }
     if (key === "r") {
       event.preventDefault();
-      if (!event.repeat) resetGame();
+      if (!event.repeat) restartCurrentLevel();
+      return;
+    }
+    if (finished || timeExpired) {
+      if (key === "tab") trapOverlayFocus(outcomeScreen, event);
       return;
     }
     if (activePuzzleId !== null) {
@@ -3060,9 +3428,13 @@
   window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
   window.addEventListener("blur", () => keys.clear());
   window.addEventListener("resize", resizeCanvas);
-  restartButton.addEventListener("click", resetGame);
+  restartButton.addEventListener("click", restartCurrentLevel);
 
   resizeCanvas();
+  applySavedLevelProgress(selectedLevel);
+  refreshProgressMenu();
   updateHud();
+  updateStealthStatus();
+  updateInteractionPrompt();
   window.requestAnimationFrame(frame);
 })();

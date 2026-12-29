@@ -43,6 +43,21 @@ body {
   margin-bottom: 18px;
 }
 
+.game-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-alert {
+  max-width: 190px;
+  margin: 0;
+  color: #ffc2b9;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
 .eyebrow {
   margin: 0 0 4px;
   color: #80d8d1;
@@ -99,6 +114,36 @@ canvas {
   background:
     radial-gradient(ellipse at 82% 36%, rgb(91 221 211 / 9%), transparent 32%),
     linear-gradient(90deg, rgb(3 32 53 / 91%) 0%, rgb(3 38 60 / 77%) 52%, rgb(3 43 62 / 55%) 100%);
+}
+
+.save-status {
+  margin: 0;
+  color: #a9d8d6;
+  font-size: 0.69rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.save-status[data-state="error"] {
+  color: #ffc2b9;
+}
+
+.level-card:disabled {
+  border-color: rgb(183 238 234 / 10%);
+  background: rgb(3 24 40 / 42%);
+  color: #7898a2;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.level-card:disabled:hover {
+  border-color: rgb(183 238 234 / 10%);
+  background: rgb(3 24 40 / 42%);
+}
+
+.level-card:disabled .level-number,
+.level-card:disabled .level-detail {
+  color: #87a7ae;
 }
 
 .story-screen,
@@ -262,6 +307,82 @@ body.reduce-motion .story-progress span {
 
 body.reduce-motion .story-card,
 body.reduce-motion .level-intro-card {
+  animation: none;
+}
+
+.pause-screen,
+.outcome-screen {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(18px, 5vw, 48px);
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 25%, rgb(103 230 208 / 15%), transparent 48%),
+    rgb(2 22 39 / 82%);
+  backdrop-filter: blur(7px);
+}
+
+.pause-card,
+.outcome-card {
+  width: min(100%, 560px);
+  padding: clamp(26px, 5vw, 46px);
+  border: 1px solid rgb(174 246 230 / 27%);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(104 216 201 / 13%), transparent 45%),
+    linear-gradient(145deg, rgb(7 53 73 / 97%), rgb(4 37 59 / 98%));
+  box-shadow: 0 25px 80px rgb(0 11 25 / 55%), 0 0 45px rgb(90 231 211 / 9%);
+  animation: cinematic-rise 500ms cubic-bezier(0.2, 0.75, 0.3, 1) both;
+}
+
+.pause-card h2,
+.outcome-card h2 {
+  margin: 0;
+  color: #f0fff6;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  text-shadow: 0 4px 26px rgb(109 242 222 / 17%);
+}
+
+.pause-card > p:not(.story-kicker),
+.outcome-card > p:not(.story-kicker) {
+  margin: 17px 0 25px;
+  color: #c4e3e3;
+  line-height: 1.65;
+}
+
+.pause-actions,
+.outcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pause-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.outcome-actions .play-button {
+  flex: 1 1 180px;
+}
+
+.outcome-card[data-result="failure"] {
+  border-color: rgb(255 173 156 / 40%);
+  box-shadow: 0 25px 80px rgb(0 11 25 / 55%), 0 0 45px rgb(255 140 130 / 10%);
+}
+
+.outcome-card[data-result="failure"] .story-kicker {
+  color: #ffb0a7;
+}
+
+body.reduce-motion .pause-card,
+body.reduce-motion .outcome-card {
   animation: none;
 }
 
@@ -1020,6 +1141,11 @@ button:focus-visible {
     gap: 8px;
   }
 
+  .game-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
   .objective {
     max-width: none;
     text-align: left;
@@ -1079,6 +1205,11 @@ button:focus-visible {
 
   .main-menu {
     padding: 18px;
+  }
+
+  .outcome-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .menu-top {

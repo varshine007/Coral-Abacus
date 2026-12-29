@@ -1,6 +1,6 @@
 (() => {
   const canvas = document.querySelector("#game");
-  const context = canvas.getContext("2d");
+  let context = canvas.getContext("2d");
   const hudLevelNumber = document.querySelector("#hud-level-number");
   const hudLevelTitle = document.querySelector("#hud-level-title");
   const puzzleProgress = document.querySelector("#puzzle-progress");
@@ -55,6 +55,10 @@
   const audioStatus = document.querySelector("#audio-status");
 
   const world = { width: 960, height: 540 };
+  let waterGradient;
+  let sunbeamGlow;
+  let seafloorLayer;
+  let rockLayer;
   const saveKey = "coral-abacus-progress-v1";
   const levelCardDetails = [
     "Warm & welcoming",
@@ -748,6 +752,40 @@
     canvas.width = world.width * pixelRatio;
     canvas.height = world.height * pixelRatio;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    waterGradient = context.createLinearGradient(0, 0, 0, world.height);
+    waterGradient.addColorStop(0, "#31a8b5");
+    waterGradient.addColorStop(0.24, "#147e9b");
+    waterGradient.addColorStop(0.68, "#075477");
+    waterGradient.addColorStop(1, "#062f4b");
+
+    sunbeamGlow = context.createRadialGradient(490, -35, 12, 490, 30, 520);
+    sunbeamGlow.addColorStop(0, "rgba(207, 255, 224, 0.36)");
+    sunbeamGlow.addColorStop(0.4, "rgba(120, 232, 220, 0.13)");
+    sunbeamGlow.addColorStop(1, "rgba(120, 232, 220, 0)");
+
+    seafloorLayer = cacheCanvasLayer(drawSeafloor, pixelRatio);
+    rockLayer = cacheCanvasLayer(() => {
+      drawRock(22, 516, 1.5);
+      drawRock(176, 525, 0.92);
+      drawRock(680, 522, 1.05);
+      drawRock(940, 520, 1.55);
+    }, pixelRatio);
+  }
+
+  function cacheCanvasLayer(drawContent, pixelRatio) {
+    const layer = document.createElement("canvas");
+    layer.width = world.width * pixelRatio;
+    layer.height = world.height * pixelRatio;
+    const visibleContext = context;
+    context = layer.getContext("2d");
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    try {
+      drawContent();
+    } finally {
+      context = visibleContext;
+    }
+    return layer;
   }
 
   function nearbyEnvironmentalHazard() {
@@ -1336,7 +1374,6 @@
         alertMessage = "Master ledger balanced · restore the coral heart!";
         spawnGlowBurst(level.masterLedger.x, level.masterLedger.y);
         playGameSound("solve");
-        saveData.levels[selectedLevel].ledgerBalanced = true;
         saveProgress(selectedLevel);
         updateHud();
       }
@@ -1563,18 +1600,63 @@
   }
 
   function landOnPlatform(previousPosition, platformToDrop) {
-    if (player.y <= previousPosition.y) return;
+    const verticalDistance = player.y - previousPosition.y;
+    if (verticalDistance <= 0) return;
     const platforms = levels[selectedLevel].platforms || [];
     for (const platform of platforms) {
       if (platform === platformToDrop) continue;
-      const crossesTop = previousPosition.y + player.radius <= platform.y
-        && player.y + player.radius >= platform.y;
-      const overlapsPlatform = player.x + player.radius > platform.x
-        && player.x - player.radius < platform.x + platform.width;
-      if (!crossesTop || !overlapsPlatform) continue;
+      const crossingTime = (platform.y - player.radius - previousPosition.y) / verticalDistance;
+      if (crossingTime < 0 || crossingTime > 1) continue;
+      const crossingX = previousPosition.x + (player.x - previousPosition.x) * crossingTime;
+      const overlapsPlatform = crossingX + player.radius > platform.x
+        && crossingX - player.radius < platform.x + platform.width;
+      if (!overlapsPlatform) continue;
       player.y = platform.y - player.radius;
       break;
     }
+  }
+
+  function segmentIntersectsAabb(start, end, left, top, right, bottom) {
+    let first = 0;
+    let last = 1;
+    const deltaX = end.x - start.x;
+    if (deltaX === 0) {
+      if (start.x < left || start.x > right) return false;
+    } else {
+      let entry = (left - start.x) / deltaX;
+      let exit = (right - start.x) / deltaX;
+      if (entry > exit) [entry, exit] = [exit, entry];
+      first = Math.max(first, entry);
+      last = Math.min(last, exit);
+      if (first > last) return false;
+    }
+
+    const deltaY = end.y - start.y;
+    if (deltaY === 0) {
+      return start.y >= top && start.y <= bottom;
+    }
+
+    let entry = (top - start.y) / deltaY;
+    let exit = (bottom - start.y) / deltaY;
+    if (entry > exit) [entry, exit] = [exit, entry];
+    first = Math.max(first, entry);
+    last = Math.min(last, exit);
+    return first <= last;
+  }
+
+  function sweptCirclesOverlap(startA, endA, startB, endB, radius) {
+    const relativeX = startA.x - startB.x;
+    const relativeY = startA.y - startB.y;
+    const velocityX = (endA.x - startA.x) - (endB.x - startB.x);
+    const velocityY = (endA.y - startA.y) - (endB.y - startB.y);
+    const velocitySquared = velocityX * velocityX + velocityY * velocityY;
+    const closestTime = velocitySquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, -(relativeX * velocityX + relativeY * velocityY) / velocitySquared));
+    return Math.hypot(
+      relativeX + velocityX * closestTime,
+      relativeY + velocityY * closestTime,
+    ) <= radius;
   }
 
   function supportingPlatform() {
@@ -1667,6 +1749,11 @@
 
   function updateLevelHazards(deltaTime, previousPosition) {
     const level = levels[selectedLevel];
+    const previousEnemyPositions = (level.enemies || []).map((enemy) => ({
+      enemy,
+      x: enemy.x,
+      y: enemy.y,
+    }));
 
     (level.enemies || []).forEach((enemy) => {
       if (enemy.state === "patrol") {
@@ -1733,15 +1820,16 @@
 
     for (const barrier of level.tideBarriers || []) {
       if (isTideBarrierOpen(barrier)) continue;
-      const sweptLeft = Math.min(previousPosition.x, player.x);
-      const sweptRight = Math.max(previousPosition.x, player.x);
       const barrierLeft = barrier.x - barrier.width / 2 - player.radius;
       const barrierRight = barrier.x + barrier.width / 2 + player.radius;
-      const horizontalOverlap = sweptRight >= barrierLeft && sweptLeft <= barrierRight;
-      const sweptTop = Math.min(previousPosition.y, player.y) - player.radius;
-      const sweptBottom = Math.max(previousPosition.y, player.y) + player.radius;
-      const verticalOverlap = sweptBottom >= barrier.top && sweptTop <= barrier.bottom;
-      if (!verticalOverlap || !horizontalOverlap) continue;
+      if (!segmentIntersectsAabb(
+        previousPosition,
+        player,
+        barrierLeft,
+        barrier.top - player.radius,
+        barrierRight,
+        barrier.bottom + player.radius,
+      )) continue;
 
       const side = previousPosition.x <= barrier.x ? -1 : 1;
       player.x = barrier.x + side * (barrier.width / 2 + player.radius + 2);
@@ -1755,10 +1843,16 @@
       const hazardTop = hazard.kind === "crusher"
         ? hazard.bottom - hazard.blockHeight
         : hazard.top;
-      const verticalOverlap = player.y + player.radius >= hazardTop
-        && player.y - player.radius <= hazard.bottom;
-      const horizontalOverlap = Math.abs(player.x - hazard.x) < hazard.width / 2 + player.radius;
-      if (!verticalOverlap || !horizontalOverlap) continue;
+      const hazardLeft = hazard.x - hazard.width / 2 - player.radius;
+      const hazardRight = hazard.x + hazard.width / 2 + player.radius;
+      if (!segmentIntersectsAabb(
+        previousPosition,
+        player,
+        hazardLeft,
+        hazardTop - player.radius,
+        hazardRight,
+        hazard.bottom + player.radius,
+      )) continue;
 
       if (hazard.kind === "crusher") {
         player.x = lastCheckpoint[0];
@@ -1784,9 +1878,10 @@
       });
     }
 
-    const caughtBySentry = hazardTime >= playerSafeUntil && !player.isHidden && (level.enemies || []).some((enemy) =>
-      Math.hypot(player.x - enemy.x, player.y - enemy.y) < 30,
-    );
+    const caughtBySentry = hazardTime >= playerSafeUntil && !player.isHidden
+      && previousEnemyPositions.some(({ enemy, x, y }) =>
+        sweptCirclesOverlap(previousPosition, player, { x, y }, enemy, 30),
+      );
     if (caughtBySentry) {
       level.enemies.forEach((enemy) => {
         if (enemy.state !== "chase") return;
@@ -1896,17 +1991,12 @@
   }
 
   function drawBackground() {
-    const water = context.createLinearGradient(0, 0, 0, world.height);
-    water.addColorStop(0, "#31a8b5");
-    water.addColorStop(0.24, "#147e9b");
-    water.addColorStop(0.68, "#075477");
-    water.addColorStop(1, "#062f4b");
-    context.fillStyle = water;
+    context.fillStyle = waterGradient;
     context.fillRect(0, 0, world.width, world.height);
 
     drawSunbeams();
     drawDistantReef();
-    drawSeafloor();
+    context.drawImage(seafloorLayer, 0, 0, world.width, world.height);
 
     bubbles.forEach((bubble) => {
       const shimmer = 0.72 + (Math.sin(elapsed * 1.7 + bubble.phase) + 1) * 0.14;
@@ -1923,10 +2013,7 @@
     });
 
     drawMotes();
-    drawRock(22, 516, 1.5);
-    drawRock(176, 525, 0.92);
-    drawRock(680, 522, 1.05);
-    drawRock(940, 520, 1.55);
+    context.drawImage(rockLayer, 0, 0, world.width, world.height);
     seaweedBeds.forEach((bed) => drawSeaweed(bed.x, bed.y, bed.scale, bed.phase));
     coralBeds.forEach((coral) => drawCoral(coral.x, coral.y, coral.scale, coral.color));
     drawAnemone(346, 508, 15, "#50ead8", 8);
@@ -2871,11 +2958,7 @@
     context.rect(0, 0, world.width, world.height);
     context.clip();
 
-    const glow = context.createRadialGradient(490, -35, 12, 490, 30, 520);
-    glow.addColorStop(0, "rgba(207, 255, 224, 0.36)");
-    glow.addColorStop(0.4, "rgba(120, 232, 220, 0.13)");
-    glow.addColorStop(1, "rgba(120, 232, 220, 0)");
-    context.fillStyle = glow;
+    context.fillStyle = sunbeamGlow;
     context.fillRect(0, 0, world.width, world.height);
 
     for (let ray = 0; ray < 6; ray += 1) {
